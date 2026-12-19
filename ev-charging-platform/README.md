@@ -100,41 +100,32 @@ Phạm vi (mục 3) lấy theo nhãn bắt buộc/làm thêm trong mindmap.
 ## 5. Kiến trúc (dự kiến)
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "step", "nodeSpacing": 60, "rankSpacing": 70}}}%%
 graph TD
     SIM["Simulator trụ sạc"] -->|OCPP / WebSocket| GW["OCPP Gateway"]
     GW --> BROKER["Message broker<br/>Kafka / RabbitMQ"]
+    WEB["Web/PWA<br/>React / Next.js"] --> API["API<br/>FastAPI, JWT middleware, phân quyền<br/>(có dashboard vận hành, làm thêm)"]
 
-    BROKER --> STATION["Station / Session<br/>trạng thái, telemetry"]
-    BROKER --> RESV["Reservation<br/>tìm trạm, khóa Redis, timeout giữ chỗ, hủy/no-show"]
-    BROKER --> WALLET["Wallet<br/>sổ cái kép, idempotency"]
-    BROKER --> PRICING["Pricing<br/>giá động, giá sàn/trần"]
-    BROKER --> AI["AI service<br/>dự báo nhu cầu; lập lịch, gợi ý trạm (làm thêm)"]
+    subgraph MODULES["Các module backend"]
+        direction LR
+        STATION["Station / Session<br/>trạng thái, telemetry"]
+        ACCOUNT["Account / Vehicle<br/>đăng ký, đăng nhập (cấp JWT), xe: đầu sạc, công suất"]
+        RESV["Reservation<br/>tìm trạm, khóa Redis (lock, cache), timeout giữ chỗ, hủy/no-show"]
+        WALLET["Wallet<br/>sổ cái kép, idempotency"]
+        PRICING["Pricing<br/>giá động, giá sàn/trần"]
+        AI["AI service<br/>dự báo nhu cầu; lập lịch, gợi ý trạm (làm thêm)"]
+        NOTI["Notification (làm thêm)<br/>nhắc giờ, trạng thái phiên sạc"]
+        RECON["Reconciliation (làm thêm)<br/>đối soát cuối ngày, xuất hóa đơn"]
 
-    NOTI["Notification (làm thêm)<br/>nhắc giờ, trạng thái phiên sạc"]
-    RECON["Reconciliation (làm thêm)<br/>đối soát cuối ngày, xuất hóa đơn"]
-    BROKER -.-> NOTI
-    WALLET -.-> RECON
+        ACCOUNT -->|"loại đầu sạc, công suất xe<br/>để lọc trạm"| RESV
+        RESV <-->|"Saga: đặt chỗ + thanh toán<br/>bù trừ khi một bước lỗi"| WALLET
+        WALLET -.-> RECON
+        STATION ~~~ PRICING ~~~ AI ~~~ NOTI
+    end
 
-    ACCOUNT["Account / Vehicle<br/>đăng ký, đăng nhập (cấp JWT), xe: đầu sạc, công suất"]
-
-    STATION --> DB[("PostgreSQL + TimescaleDB")]
-    RESV --> DB
-    WALLET --> DB
-    PRICING --> DB
-    AI --> DB
-    ACCOUNT --> DB
-
-    ACCOUNT -->|"loại đầu sạc, công suất xe<br/>để lọc trạm"| RESV
-    RESV --- REDIS[("Redis<br/>lock, cache")]
-    WALLET -->|Outbox| BROKER
-    RESV <-->|"Saga: đặt chỗ + thanh toán<br/>bù trừ khi một bước lỗi"| WALLET
-
-    WEB["Web/PWA<br/>React / Next.js"] -->|REST| API["API<br/>FastAPI, JWT middleware, phân quyền"]
-    API --> ACCOUNT
-    API --> RESV
-    API --> WALLET
-    API --> PRICING
-    API -.->|"dashboard vận hành (làm thêm)"| STATION
+    BROKER -->|"sự kiện, Outbox"| MODULES
+    API -->|"REST"| MODULES
+    MODULES --> DB[("PostgreSQL + TimescaleDB")]
 
     PROM["Prometheus (làm thêm)<br/>log, metric, cảnh báo"] --> GRAF["Grafana"]
 ```
