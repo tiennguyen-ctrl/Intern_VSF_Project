@@ -1,0 +1,104 @@
+- Nền tảng quản lý trạm sạc xe điện thông minh
+  - 1. Kết nối trụ sạc (OCPP)
+    - Cổng WebSocket OCPP (bắt buộc)
+      - BootNotification, Heartbeat, StatusNotification
+      - StartTransaction, StopTransaction, MeterValues
+      - Lệnh từ xa: RemoteStart, RemoteStop
+    - Quản lý thiết bị (bắt buộc)
+      - Đăng ký và xác thực trụ
+      - Trạng thái online/offline
+    - Trình giả lập trụ sạc (bắt buộc)
+      - Nhiều trụ chạy song song
+      - Kịch bản lỗi: mất kết nối, trụ hỏng
+  - 2. Đặt chỗ
+    - Tìm trạm và cổng trống (bắt buộc)
+      - Theo vị trí
+      - Theo loại đầu sạc và công suất (dùng thông tin xe ở nhánh 9)
+    - Giữ chỗ chống trùng (bắt buộc)
+      - Khóa phân tán (Redis)
+      - Hết hạn giữ chỗ (timeout)
+    - Hủy và no-show (bắt buộc)
+      - Chính sách hủy
+      - Phí phạt
+    - Thông báo (làm thêm)
+      - Nhắc giờ
+      - Trạng thái phiên sạc
+  - 3. Giá động
+    - Biểu giá theo khung giờ (bắt buộc)
+      - Giờ cao điểm, giờ thấp điểm
+    - Quy tắc theo nhu cầu (bắt buộc)
+      - Giá trần, giá sàn
+      - Tham số điều chỉnh
+    - Minh bạch giá (bắt buộc)
+      - Hiển thị giá trước khi đặt
+      - Lịch sử giá
+  - 4. Ví và thanh toán
+    - Ví điện tử (bắt buộc)
+      - Nạp tiền
+      - Trừ tiền theo phiên sạc
+      - Hoàn tiền
+    - Sổ cái kế toán kép (bắt buộc)
+      - Bút toán ghi nợ/có
+      - Không âm số dư, bất biến
+    - Độ tin cậy giao dịch (bắt buộc)
+      - Idempotency key
+      - Saga: đặt chỗ + thanh toán
+      - Outbox pattern
+    - Đối soát và hóa đơn (làm thêm)
+      - Đối soát cuối ngày
+      - Xuất hóa đơn
+  - 5. AI
+    - Dự báo nhu cầu sạc (bắt buộc)
+      - Theo trạm và theo giờ
+      - So sánh baseline: trung bình theo giờ
+      - Mô hình: gradient boosting hoặc LSTM
+    - Lập lịch sạc, cân bằng tải (làm thêm)
+      - Ràng buộc công suất trạm
+      - Tối ưu hóa: thời gian chờ, chi phí
+      - Đánh giá: thời gian chờ trung bình
+    - Gợi ý trạm sạc (làm thêm)
+      - Theo quãng đường và thời gian chờ
+    - Chỉ số đánh giá (bắt buộc)
+      - MAPE, RMSE
+  - 6. Hạ tầng và dữ liệu
+    - Hàng đợi sự kiện (bắt buộc)
+      - Kafka hoặc RabbitMQ
+    - Cơ sở dữ liệu (bắt buộc)
+      - PostgreSQL: người dùng, đặt chỗ, ví
+      - TimescaleDB: dữ liệu phiên sạc
+    - Xác thực và bảo mật (bắt buộc)
+      - JWT middleware (FastAPI)
+      - Phân quyền theo vai trò
+    - Triển khai (bắt buộc)
+      - Docker Compose
+    - Quan sát hệ thống (làm thêm)
+      - Log, metric, cảnh báo
+  - 7. Giao diện (web/PWA, chạy trên mọi thiết bị)
+    - Người dùng (bắt buộc)
+      - Bản đồ trạm
+      - Đặt chỗ
+      - Ví và lịch sử sạc
+    - Vận hành (làm thêm)
+      - Dashboard trạm
+      - Doanh thu
+      - Cảnh báo sự cố
+  - 8. Kiểm thử và đánh giá (bắt buộc)
+    - Kiểm thử tải
+      - Đặt chỗ đồng thời (k6)
+      - Số yêu cầu mỗi giây, độ trễ p95
+    - Kiểm thử đúng đắn
+      - Không đặt trùng
+      - Idempotency khi gửi lại
+      - Số dư luôn khớp sổ cái
+    - Dữ liệu giả lập
+      - Phân bố theo giờ cao điểm
+      - Công bố giả định
+  - 9. Tài khoản và xe (bắt buộc)
+    - Tài khoản
+      - Đăng ký
+      - Đăng nhập (cấp JWT)
+      - Hồ sơ cơ bản
+    - Xe (bảng đơn giản)
+      - Loại đầu sạc
+      - Công suất tối đa
+    - Liên kết: dùng thông tin xe để lọc trạm ở nhánh 2
