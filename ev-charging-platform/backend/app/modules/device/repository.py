@@ -4,11 +4,11 @@ from typing import Protocol
 import asyncpg
 
 from app.modules.device.errors import ChargePointNotFoundError, DuplicateChargePointError
-from app.modules.device.models import ConnectorStatus
+from app.modules.device.models import ConnectorStatus, NewChargePoint
 
 
 class ChargePointRepository(Protocol):
-    async def add(self, charge_point_id: str, auth_key_hash: str) -> None: ...
+    async def add(self, charge_point: NewChargePoint) -> None: ...
     async def get_auth_key_hash(self, charge_point_id: str) -> str: ...
     async def set_connection(self, charge_point_id: str, online: bool, at: datetime) -> None: ...
     async def set_all_offline(self) -> None: ...
@@ -22,14 +22,21 @@ class PostgresChargePointRepository:
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
 
-    async def add(self, charge_point_id: str, auth_key_hash: str) -> None:
+    async def add(self, charge_point: NewChargePoint) -> None:
         try:
-            await self._pool.execute(
-                "INSERT INTO charge_points (id, auth_key_hash) VALUES ($1, $2)",
-                charge_point_id, auth_key_hash,
-            )
+            async with self._pool.acquire() as connection, connection.transaction():
+                await connection.execute(
+                    "INSERT INTO charge_points (id, auth_key_hash, latitude, longitude) VALUES ($1, $2, $3, $4)",
+                    charge_point.id, charge_point.auth_key_hash, charge_point.latitude, charge_point.longitude,
+                )
+                for spec in charge_point.connectors:
+                    await connection.execute(
+                        "INSERT INTO connectors (charge_point_id, connector_id, status, error_code, connector_type, max_power_kw) "
+                        "VALUES ($1, $2, 'Unavailable', 'NoError', $3, $4)",
+                        charge_point.id, spec.connector_id, spec.connector_type.value, spec.max_power_kw,
+                    )
         except asyncpg.UniqueViolationError as error:
-            raise DuplicateChargePointError(charge_point_id) from error
+            raise DuplicateChargePointError(charge_point.id) from error
 
     async def get_auth_key_hash(self, charge_point_id: str) -> str:
         auth_key_hash = await self._pool.fetchval(
@@ -73,7 +80,7 @@ class PostgresChargePointRepository:
 
     async def list_all(self) -> list[dict]:
         rows = await self._pool.fetch(
-            "SELECT id, vendor, model, connection, last_seen, registered_at "
+            "SELECT id, vendor, model, connection, latitude, longitude, last_seen, registered_at "
             "FROM charge_points ORDER BY id"
         )
         return [dict(row) for row in rows]

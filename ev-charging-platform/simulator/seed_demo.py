@@ -47,7 +47,7 @@ async def demo_session(charge_point, rng: random.Random) -> None:
 
 async def seed_charge_point(index: int, rng: random.Random) -> None:
     charge_point_id, key = charge_point_credentials(index)
-    await asyncio.to_thread(register, charge_point_id, key)
+    await asyncio.to_thread(register, index)
     async with connection_factory(CENTRAL_SYSTEM_URL, charge_point_id, key)() as charge_point:
         await charge_point.boot()
         for _ in range(SESSIONS_PER_POINT):

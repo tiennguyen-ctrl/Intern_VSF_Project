@@ -1,6 +1,10 @@
 from datetime import datetime
 
+from app.modules.account.errors import DuplicateEmailError, UserNotFoundError, VehicleNotFoundError
+from app.modules.account.models import User, Vehicle
 from app.modules.device.errors import ChargePointNotFoundError, DuplicateChargePointError
+from app.modules.device.models import ConnectorType
+from app.modules.station.models import FreePort
 
 
 class InMemoryChargePointRepository:
@@ -10,11 +14,13 @@ class InMemoryChargePointRepository:
         self.boot_info: dict[str, tuple[str, str]] = {}
         self.connectors: dict[tuple[str, int], tuple[str, str]] = {}
         self.last_seen: dict[str, datetime] = {}
+        self.registered: dict[str, object] = {}
 
-    async def add(self, charge_point_id: str, auth_key_hash: str) -> None:
-        if charge_point_id in self.key_hashes:
-            raise DuplicateChargePointError(charge_point_id)
-        self.key_hashes[charge_point_id] = auth_key_hash
+    async def add(self, charge_point) -> None:
+        if charge_point.id in self.key_hashes:
+            raise DuplicateChargePointError(charge_point.id)
+        self.key_hashes[charge_point.id] = charge_point.auth_key_hash
+        self.registered[charge_point.id] = charge_point
 
     async def get_auth_key_hash(self, charge_point_id: str) -> str:
         try:
@@ -65,3 +71,56 @@ class InMemorySessionRepository:
 
     async def add_samples(self, charge_point_id, connector_id, transaction_id, samples) -> None:
         self.samples.extend((charge_point_id, connector_id, transaction_id, s) for s in samples)
+
+
+class InMemoryAccountRepository:
+    def __init__(self) -> None:
+        self.users: dict[int, User] = {}
+        self.vehicles: dict[int, Vehicle] = {}
+
+    async def add_user(self, email: str, password_hash: str, full_name: str, role: str) -> User:
+        if any(u.email == email for u in self.users.values()):
+            raise DuplicateEmailError(email)
+        user = User(len(self.users) + 1, email, full_name, role, password_hash)
+        self.users[user.id] = user
+        return user
+
+    async def get_user(self, user_id: int) -> User:
+        try:
+            return self.users[user_id]
+        except KeyError as error:
+            raise UserNotFoundError(user_id) from error
+
+    async def get_user_by_email(self, email: str) -> User:
+        for user in self.users.values():
+            if user.email == email:
+                return user
+        raise UserNotFoundError(email)
+
+    async def update_full_name(self, user_id: int, full_name: str) -> User:
+        user = await self.get_user(user_id)
+        updated = User(user.id, user.email, full_name, user.role, user.password_hash)
+        self.users[user_id] = updated
+        return updated
+
+    async def add_vehicle(self, user_id: int, connector_type: ConnectorType, max_power_kw: float) -> Vehicle:
+        vehicle = Vehicle(len(self.vehicles) + 1, user_id, connector_type, max_power_kw)
+        self.vehicles[vehicle.id] = vehicle
+        return vehicle
+
+    async def list_vehicles(self, user_id: int) -> list[Vehicle]:
+        return [v for v in self.vehicles.values() if v.user_id == user_id]
+
+    async def get_vehicle(self, user_id: int, vehicle_id: int) -> Vehicle:
+        vehicle = self.vehicles.get(vehicle_id)
+        if vehicle is None or vehicle.user_id != user_id:
+            raise VehicleNotFoundError(vehicle_id)
+        return vehicle
+
+
+class InMemoryStationRepository:
+    def __init__(self, ports: list[FreePort] | None = None) -> None:
+        self.ports = ports or []
+
+    async def list_free_ports(self) -> list[FreePort]:
+        return self.ports

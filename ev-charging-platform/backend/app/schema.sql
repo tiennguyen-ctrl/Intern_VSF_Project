@@ -43,3 +43,26 @@ CREATE TABLE IF NOT EXISTS meter_values (
 
 SELECT create_hypertable('meter_values', 'time', if_not_exists => TRUE);
 CREATE INDEX IF NOT EXISTS meter_values_cp_time ON meter_values (charge_point_id, time DESC);
+
+CREATE TABLE IF NOT EXISTS users (
+    id            SERIAL PRIMARY KEY,
+    email         TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    full_name     TEXT NOT NULL,
+    role          TEXT NOT NULL CHECK (role IN ('user', 'admin')),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS vehicles (
+    id             SERIAL PRIMARY KEY,
+    user_id        INT NOT NULL REFERENCES users (id),
+    connector_type TEXT NOT NULL,
+    max_power_kw   DOUBLE PRECISION NOT NULL CHECK (max_power_kw > 0),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- [TODO] Chuyển sang công cụ migration (Alembic) khi có nhiều thay đổi cấu trúc bảng.
+ALTER TABLE charge_points ADD COLUMN IF NOT EXISTS latitude  DOUBLE PRECISION;
+ALTER TABLE charge_points ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION;
+ALTER TABLE connectors ADD COLUMN IF NOT EXISTS connector_type TEXT;
+ALTER TABLE connectors ADD COLUMN IF NOT EXISTS max_power_kw   DOUBLE PRECISION;

@@ -113,9 +113,10 @@ def test_remote_stop_sends_transaction_id():
 
 
 @pytest.fixture
-def api(client):
+def api(client, admin_headers):
     def use(connection):
         app.dependency_overrides[get_remote_commands] = lambda: _commands(connection)
+        client.headers.update(admin_headers)
         return client
     return use
 
@@ -151,3 +152,11 @@ def test_remote_start_requires_id_tag(api):
 def test_remote_command_fails_when_charge_point_reply_has_no_status():
     with pytest.raises(CommandRejectedError):
         asyncio.run(_commands(StubConnection({})).stop("CP001", 1))
+
+
+def test_remote_endpoints_reject_anonymous_and_normal_user(api, user_headers):
+    client = api(StubConnection({"status": "Accepted"}))
+    client.headers.pop("Authorization", None)
+    url, body = "/charge-points/CP001/remote-start", {"id_tag": "TAG1"}
+    assert client.post(url, json=body).status_code == 401
+    assert client.post(url, json=body, headers=user_headers).status_code == 403

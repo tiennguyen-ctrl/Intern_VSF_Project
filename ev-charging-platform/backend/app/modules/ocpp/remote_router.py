@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
+from app.auth import require_admin
 from app.dependencies import get_remote_commands
 from app.modules.ocpp.connections import (
     ChargePointNotConnectedError,
@@ -9,7 +10,7 @@ from app.modules.ocpp.connections import (
 )
 from app.modules.ocpp.remote import RemoteCommands
 
-router = APIRouter(prefix="/charge-points", tags=["remote"])
+router = APIRouter(prefix="/charge-points", tags=["remote"], dependencies=[Depends(require_admin)])
 
 CommandsDep = Depends(get_remote_commands)
 
@@ -35,7 +36,6 @@ async def _execute(command) -> dict[str, str]:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Trụ báo lỗi {error.code}")
 
 
-# [TODO] Hai endpoint dưới chưa yêu cầu đăng nhập; sẽ gắn vai trò khi có JWT (nhánh 9).
 @router.post("/{charge_point_id}/remote-start")
 async def remote_start(charge_point_id: str, body: RemoteStart, commands: RemoteCommands = CommandsDep):
     return await _execute(commands.start(charge_point_id, body.id_tag, body.connector_id))

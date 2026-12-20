@@ -3,7 +3,7 @@ import hmac
 from datetime import datetime, timezone
 
 from app.modules.device.errors import AuthenticationFailedError, ChargePointNotFoundError
-from app.modules.device.models import ConnectorStatus
+from app.modules.device.models import ChargePointRegistration, ConnectorStatus, NewChargePoint
 from app.modules.device.repository import ChargePointRepository
 
 
@@ -19,8 +19,16 @@ class DeviceService:
     def __init__(self, repository: ChargePointRepository) -> None:
         self._repository = repository
 
-    async def register(self, charge_point_id: str, auth_key: str) -> None:
-        await self._repository.add(charge_point_id, _hash_key(auth_key))
+    async def register(self, registration: ChargePointRegistration) -> None:
+        await self._repository.add(
+            NewChargePoint(
+                registration.id,
+                _hash_key(registration.auth_key),
+                registration.latitude,
+                registration.longitude,
+                registration.connectors,
+            )
+        )
 
     async def authenticate(self, charge_point_id: str, auth_key: str) -> None:
         try:
