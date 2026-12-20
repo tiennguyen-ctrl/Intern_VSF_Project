@@ -1,6 +1,6 @@
 # Nền tảng quản lý trạm sạc xe điện thông minh
 
-> **Trạng thái hiện tại:** thư mục này mới có README và tài liệu mindmap, **chưa có mã nguồn**. Mọi phần kỹ thuật dưới đây là thiết kế/dự kiến, đánh dấu **[TODO]** nếu chưa làm.
+> **Trạng thái hiện tại:** thư mục này có README, tài liệu mindmap và **khung dự án** (backend FastAPI, simulator, Docker Compose). Đã có cổng OCPP (Boot, Heartbeat, StatusNotification, StartTransaction, StopTransaction, MeterValues), quản lý thiết bị, lưu phiên sạc (TimescaleDB), lệnh từ xa (RemoteStart, RemoteStop) và trình giả lập nhiều trụ với kịch bản lỗi; các nghiệp vụ còn lại chưa làm. Mọi phần kỹ thuật dưới đây là thiết kế/dự kiến, đánh dấu **[TODO]** nếu chưa làm.
 
 ## 1. Bối cảnh và mục tiêu
 
@@ -90,7 +90,7 @@ File nguồn trong [top-down approach using mindmap-XMind tool/](<top-down appro
 | 3. Giá động | Biểu giá theo khung giờ; quy tắc theo nhu cầu (giá trần, giá sàn, tham số điều chỉnh); minh bạch giá (hiển thị trước khi đặt, lịch sử giá) | Mục tiêu 4 |
 | 4. Ví và thanh toán | Ví điện tử (nạp, trừ theo phiên, hoàn tiền); sổ cái kép (không âm số dư, bất biến); idempotency key, Saga, Outbox; đối soát và hóa đơn (làm thêm) | Mục tiêu 3 |
 | 5. AI | Dự báo nhu cầu (baseline trung bình theo giờ, gradient boosting hoặc LSTM); chỉ số đánh giá MAPE, RMSE; lập lịch và cân bằng tải (kèm thời gian chờ trung bình), gợi ý trạm (làm thêm) | Mục tiêu 5 |
-| 6. Hạ tầng và dữ liệu | Kafka hoặc RabbitMQ; PostgreSQL (người dùng, đặt chỗ, ví) và TimescaleDB (phiên sạc); JWT middleware (FastAPI), phân quyền theo vai trò; Docker Compose; log, metric, cảnh báo (làm thêm) | Mục 5, 6 |
+| 6. Hạ tầng và dữ liệu | Kafka (mindmap ghi Kafka hoặc RabbitMQ, đã chọn Kafka); PostgreSQL (người dùng, đặt chỗ, ví) và TimescaleDB (phiên sạc); JWT middleware (FastAPI), phân quyền theo vai trò; Docker Compose; log, metric, cảnh báo (làm thêm) | Mục 5, 6 |
 | 7. Giao diện (web/PWA, chạy trên mọi thiết bị) | Người dùng: bản đồ trạm, đặt chỗ, ví và lịch sử sạc. Vận hành (làm thêm): dashboard trạm, doanh thu, cảnh báo sự cố | Mục 3 (phạm vi) |
 | 8. Kiểm thử và đánh giá | Tải (k6: đặt chỗ đồng thời, requests/giây, p95); đúng đắn (không đặt trùng, idempotency, số dư khớp sổ cái); dữ liệu giả lập (phân bố giờ cao điểm, công bố giả định) | Mục 2, 10 |
 | 9. Tài khoản và xe | Tài khoản (đăng ký, đăng nhập cấp JWT, hồ sơ cơ bản); xe (loại đầu sạc, công suất tối đa); dùng thông tin xe để lọc trạm ở nhánh 2 | Mục 3 (phạm vi) |
@@ -103,7 +103,7 @@ Phạm vi (mục 3) lấy theo nhãn bắt buộc/làm thêm trong mindmap.
 %%{init: {"flowchart": {"curve": "step", "nodeSpacing": 60, "rankSpacing": 70}}}%%
 graph TD
     SIM["Simulator trụ sạc"] -->|OCPP / WebSocket| GW["OCPP Gateway"]
-    GW --> BROKER["Message broker<br/>Kafka / RabbitMQ"]
+    GW --> BROKER["Message broker<br/>Kafka"]
     WEB["Web/PWA<br/>React / Next.js"] --> API["API<br/>FastAPI, JWT middleware, phân quyền<br/>(có dashboard vận hành, làm thêm)"]
 
     subgraph MODULES["Các module backend"]
@@ -141,7 +141,7 @@ Ranh giới service là thiết kế đề xuất, **[TODO]** chốt lại khi b
 | Backend | Python + FastAPI |
 | CSDL | PostgreSQL + TimescaleDB |
 | Cache / khóa phân tán | Redis |
-| Message broker | Kafka hoặc RabbitMQ (**[TODO]** chọn một) |
+| Message broker | Kafka |
 | ML | scikit-learn / LightGBM (PyTorch nếu dùng LSTM) |
 | Tối ưu (làm thêm) | OR-Tools |
 | Frontend | React / Next.js (web/PWA) |
@@ -159,19 +159,33 @@ graph LR
     root["ev-charging-platform/"]
     root --> readme["README.md"]
     root --> topdown["top-down approach using mindmap-XMind tool/<br/>mindmap.jpeg, file .xmind, outline .md"]
-    root -.-> backend["backend/<br/>FastAPI: ocpp, account, reservation, wallet, pricing, ai"]
-    root -.-> simulator["simulator/<br/>giả lập trụ sạc OCPP"]
+    root --> backend["backend/<br/>FastAPI: ocpp, device, account, reservation, wallet, pricing, ai"]
+    root --> simulator["simulator/<br/>giả lập trụ sạc OCPP"]
     root -.-> frontend["frontend/<br/>web/PWA"]
     root -.-> docs["docs/<br/>assumptions.md, kiến trúc, ADR"]
     root -.-> tests["tests/<br/>kiểm thử đúng đắn"]
     root -.-> loadtest["loadtest/<br/>kịch bản k6"]
-    root -.-> compose["docker-compose.yml"]
+    root --> compose["docker-compose.yml, .env.example"]
     root -.-> gha[".github/workflows/"]
 ```
 
 ## 8. Cách chạy
 
-**[TODO]** Chưa có mã nguồn, `docker-compose.yml` hay `requirements` nên chưa có lệnh chạy xác nhận được. Khi có, bổ sung: khởi động hạ tầng (PostgreSQL, Redis, broker), chạy backend, chạy simulator, chạy frontend.
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+- Hạ tầng: TimescaleDB (5433 trên máy), Redis (6379), Kafka (9092). Backend: http://localhost:8000/health.
+- Đăng ký trụ (lưu trong PostgreSQL):
+  `curl -X POST localhost:8000/charge-points -H "Content-Type: application/json" -d '{"id":"CP001","auth_key":"secret-key-1"}'`
+- Trụ giả lập: `pip install -r simulator/requirements.txt`, rồi trong `simulator/` chạy `python main.py`. Tự đăng ký trụ qua API. Biến môi trường: `CHARGE_POINTS` (số trụ chạy song song, mặc định 1; trụ thứ i có mã `CP00i`), `SCENARIO` (`normal`, `idle`, `fault`, `disconnect` hoặc `mixed`), `HEARTBEAT_COUNT` (số lần Heartbeat, cũng là thời gian trụ còn kết nối để nhận lệnh từ xa). Kịch bản: `normal` là một phiên sạc bình thường; `fault` là trụ báo Faulted giữa phiên; `disconnect` là mất kết nối giữa phiên rồi kết nối lại và báo dừng; `idle` chỉ chờ lệnh từ xa; `mixed` chia đều ba kịch bản đầu cho các trụ. Xem trạng thái trụ: `GET /charge-points`.
+- Lệnh từ xa (trụ phải đang kết nối): `POST /charge-points/{id}/remote-start` với `{"id_tag":"APP1","connector_id":1}`; `POST /charge-points/{id}/remote-stop` với `{"transaction_id":1}`. Trả 409 nếu trụ không kết nối, 504 nếu trụ không trả lời, 502 nếu trụ báo lỗi.
+- Kiểm thử: trong `backend/`, `pip install -r requirements-dev.txt` rồi `pytest`.
+
+Đã kiểm tra (20/12/2026): `docker compose up` chạy đủ 4 dịch vụ; hai bảng được tạo tự động trong PostgreSQL; đăng ký trụ (trùng trả 409); trụ giả lập kết nối, gửi Boot, Status, Heartbeat và dữ liệu được lưu đúng; trạng thái chuyển online khi kết nối, offline khi ngắt; sai khóa bị từ chối (403). Phiên sạc giả lập (Start, 3 MeterValues, Stop) được lưu đúng vào bảng phiên sạc và bảng số đo (hypertable TimescaleDB). Lệnh từ xa: trụ chưa kết nối trả 409; RemoteStart được trụ chấp nhận rồi trụ gửi StartTransaction (phiên mới lưu đúng); RemoteStop sai mã giao dịch bị trụ từ chối, đúng mã thì phiên dừng với lý do `Remote`. Trình giả lập: 6 trụ chạy song song kịch bản `mixed`, mỗi trụ có đúng 1 phiên đã dừng; trụ mất kết nối chuyển offline và phiên dở dang được báo dừng (`PowerLoss`) sau khi kết nối lại; trụ hỏng ghi trạng thái `Faulted` (`GroundFailure`) và phiên dừng với lý do `Other`. 39 kiểm thử `pytest` đạt.
+
+**[TODO]** Chưa kiểm tra `idTag` của StartTransaction với tài khoản người dùng (nhánh 9), tạm chấp nhận mọi `idTag`; API lệnh từ xa chưa yêu cầu đăng nhập, sẽ gắn vai trò khi có JWT. Việc tạo bảng hiện dùng một file SQL chạy khi khởi động; chuyển sang công cụ migration (Alembic) khi có nhiều bảng. Endpoint đăng ký trụ chưa yêu cầu đăng nhập, sẽ gắn vai trò quản trị khi có JWT (nhánh 9). Redis và Kafka mới chạy, backend chưa dùng.
 
 ## 9. Dữ liệu và giả định
 
@@ -188,14 +202,19 @@ graph LR
 ## 11. Lộ trình
 
 **[TODO]** Chưa có mốc thời gian. Thứ tự đề xuất:
-1. Simulator + OCPP gateway, lưu telemetry
-2. Tài khoản và xe, JWT middleware, phân quyền; quản lý trạm; tìm trạm và cổng trống (lọc theo đầu sạc)
-3. Giữ chỗ chống trùng + khóa Redis; hủy và no-show (chính sách hủy)
-4. Ví + sổ cái kép + idempotency, rồi Saga + Outbox; phí phạt hủy/no-show (cần có ví)
-5. Giá động (biểu giá, giá trần/sàn, minh bạch giá)
-6. Dữ liệu giả lập + dự báo + chỉ số đánh giá
-7. Giao diện người dùng web/PWA, kiểm thử tải và đúng đắn, Docker Compose, hoàn thiện báo cáo
-8. Làm thêm nếu còn thời gian: thông báo, lập lịch và cân bằng tải, gợi ý trạm, đối soát/hóa đơn, quan sát hệ thống, giao diện vận hành
+
+| Bước | Việc | Nhánh mindmap |
+|---|---|---|
+| 1 | Simulator + OCPP gateway, lưu telemetry | 1 (OCPP), 6 (TimescaleDB) |
+| 2 | Tài khoản và xe, JWT middleware, phân quyền; quản lý trạm; tìm trạm và cổng trống (lọc theo đầu sạc) | 9 (tài khoản và xe), 6 (JWT, phân quyền), 2 (tìm trạm) |
+| 3 | Giữ chỗ chống trùng + khóa Redis; hủy và no-show (chính sách hủy) | 2 (đặt chỗ) |
+| 4 | Ví + sổ cái kép + idempotency, rồi Saga + Outbox; phí phạt hủy/no-show (cần có ví) | 4 (ví và thanh toán), 2 (phí phạt) |
+| 5 | Giá động (biểu giá, giá trần/sàn, minh bạch giá) | 3 (giá động) |
+| 6 | Dữ liệu giả lập + dự báo + chỉ số đánh giá | 8 (dữ liệu giả lập), 5 (AI) |
+| 7 | Giao diện người dùng web/PWA, kiểm thử tải và đúng đắn, Docker Compose, hoàn thiện báo cáo | 7 (giao diện), 8 (kiểm thử), 6 (Docker Compose) |
+| 8 | Làm thêm nếu còn thời gian: thông báo, lập lịch và cân bằng tải, gợi ý trạm, đối soát/hóa đơn, quan sát hệ thống, giao diện vận hành | 2 (thông báo), 5 (lập lịch, gợi ý), 4 (đối soát, hóa đơn), 6 (quan sát), 7 (giao diện vận hành) |
+
+Số bước là thứ tự nên làm, khác với số nhánh của mindmap (xếp theo chủ đề). Kiểm thử đúng đắn (nhánh 8) nên viết dần cùng từng bước, không đợi đến bước 7.
 
 ## 12. Tài liệu liên quan
 
