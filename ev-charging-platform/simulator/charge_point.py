@@ -71,24 +71,24 @@ class ChargePoint:
             await asyncio.sleep(self.heartbeat_interval)
             await self.call("Heartbeat", {})
 
-    async def start_transaction(self, id_tag: str) -> None:
+    async def start_transaction(self, id_tag: str, at: str | None = None) -> None:
         self.meter_wh = 0
         reply = await self.call("StartTransaction", {
-            "connectorId": self._connector_id, "idTag": id_tag, "meterStart": 0, "timestamp": now(),
+            "connectorId": self._connector_id, "idTag": id_tag, "meterStart": 0, "timestamp": at or now(),
         })
         self.transaction_id = reply["transactionId"]
 
-    async def send_meter(self, reading_wh: int) -> None:
+    async def send_meter(self, reading_wh: int, at: str | None = None) -> None:
         self.meter_wh = reading_wh
         await self.call("MeterValues", {
             "connectorId": self._connector_id, "transactionId": self.transaction_id,
-            "meterValue": [{"timestamp": now(), "sampledValue": [{"value": str(reading_wh)}]}],
+            "meterValue": [{"timestamp": at or now(), "sampledValue": [{"value": str(reading_wh)}]}],
         })
 
-    async def stop_transaction(self, reason: str) -> None:
+    async def stop_transaction(self, reason: str, at: str | None = None) -> None:
         await self.call("StopTransaction", {
             "transactionId": self.transaction_id, "meterStop": self.meter_wh,
-            "timestamp": now(), "reason": reason,
+            "timestamp": at or now(), "reason": reason,
         })
         self.transaction_id = None
 
