@@ -147,7 +147,7 @@ Ranh giới service là thiết kế đề xuất, **[TODO]** chốt lại khi b
 | Frontend | React / Next.js (web/PWA) |
 | Kiểm thử tải | k6 |
 | Triển khai | Docker Compose |
-| CI | GitHub Actions (**[TODO]** không có trong mindmap, chốt có làm không) |
+| CI | GitHub Actions: chạy `pytest` mỗi lần push (file `.github/workflows/ci.yml` ở gốc repo, ngoài mindmap) |
 | Giám sát (làm thêm) | Prometheus + Grafana |
 
 ## 7. Cấu trúc thư mục
@@ -166,7 +166,6 @@ graph LR
     root -.-> tests["tests/<br/>kiểm thử đúng đắn"]
     root -.-> loadtest["loadtest/<br/>kịch bản k6"]
     root --> compose["docker-compose.yml, .env.example"]
-    root -.-> gha[".github/workflows/"]
 ```
 
 ## 8. Cách chạy
@@ -181,7 +180,7 @@ docker compose up --build
   `curl -X POST localhost:8000/charge-points -H "Content-Type: application/json" -d '{"id":"CP001","auth_key":"secret-key-1"}'`
 - Trụ giả lập: `pip install -r simulator/requirements.txt`, rồi trong `simulator/` chạy `python main.py`. Tự đăng ký trụ qua API. Biến môi trường: `CHARGE_POINTS` (số trụ chạy song song, mặc định 1; trụ thứ i có mã `CP00i`), `SCENARIO` (`normal`, `idle`, `fault`, `disconnect` hoặc `mixed`), `HEARTBEAT_COUNT` (số lần Heartbeat, cũng là thời gian trụ còn kết nối để nhận lệnh từ xa). Kịch bản: `normal` là một phiên sạc bình thường; `fault` là trụ báo Faulted giữa phiên; `disconnect` là mất kết nối giữa phiên rồi kết nối lại và báo dừng; `idle` chỉ chờ lệnh từ xa; `mixed` chia đều ba kịch bản đầu cho các trụ. Xem trạng thái trụ: `GET /charge-points`.
 - Lệnh từ xa (trụ phải đang kết nối): `POST /charge-points/{id}/remote-start` với `{"id_tag":"APP1","connector_id":1}`; `POST /charge-points/{id}/remote-stop` với `{"transaction_id":1}`. Trả 409 nếu trụ không kết nối, 504 nếu trụ không trả lời, 502 nếu trụ báo lỗi.
-- Kiểm thử: trong `backend/`, `pip install -r requirements-dev.txt` rồi `pytest`.
+- Kiểm thử: trong `backend/`, `pip install -r requirements-dev.txt` rồi `python -m pytest`. CI trên GitHub chạy đúng lệnh này mỗi lần push (các kiểm thử dùng kho dữ liệu giả, chưa chạy với PostgreSQL thật trong CI).
 
 Đã kiểm tra (20/12/2026): `docker compose up` chạy đủ 4 dịch vụ; hai bảng được tạo tự động trong PostgreSQL; đăng ký trụ (trùng trả 409); trụ giả lập kết nối, gửi Boot, Status, Heartbeat và dữ liệu được lưu đúng; trạng thái chuyển online khi kết nối, offline khi ngắt; sai khóa bị từ chối (403). Phiên sạc giả lập (Start, 3 MeterValues, Stop) được lưu đúng vào bảng phiên sạc và bảng số đo (hypertable TimescaleDB). Lệnh từ xa: trụ chưa kết nối trả 409; RemoteStart được trụ chấp nhận rồi trụ gửi StartTransaction (phiên mới lưu đúng); RemoteStop sai mã giao dịch bị trụ từ chối, đúng mã thì phiên dừng với lý do `Remote`. Trình giả lập: 6 trụ chạy song song kịch bản `mixed`, mỗi trụ có đúng 1 phiên đã dừng; trụ mất kết nối chuyển offline và phiên dở dang được báo dừng (`PowerLoss`) sau khi kết nối lại; trụ hỏng ghi trạng thái `Faulted` (`GroundFailure`) và phiên dừng với lý do `Other`. 39 kiểm thử `pytest` đạt.
 
