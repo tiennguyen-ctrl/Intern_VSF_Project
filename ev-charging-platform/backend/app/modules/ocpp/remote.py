@@ -1,4 +1,8 @@
+import logging
+
 from app.modules.ocpp.connections import CommandRejectedError, ConnectionRegistry
+
+logger = logging.getLogger(__name__)
 
 
 class RemoteCommands:
@@ -19,7 +23,9 @@ class RemoteCommands:
 
     async def _send(self, charge_point_id: str, action: str, payload: dict) -> str:
         connection = self._registry.get(charge_point_id)
+        logger.info("Gửi lệnh %s tới trụ %r", action, charge_point_id)
         result = await connection.call(action, payload, self._timeout_seconds)
         if "status" not in result:
+            logger.warning("Trụ %r trả lời %s thiếu trường status", charge_point_id, action)
             raise CommandRejectedError("FormationViolation", "Phản hồi của trụ thiếu trường status")
         return result["status"]

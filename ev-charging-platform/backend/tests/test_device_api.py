@@ -53,7 +53,10 @@ def test_device_api_requires_login(client):
 
 def test_device_api_forbidden_for_normal_user(client, user_headers):
     assert client.get("/charge-points", headers=user_headers).status_code == 403
-    assert client.post("/charge-points", json=FULL_BODY, headers=user_headers).status_code == 403
+    response = client.post("/charge-points", json=FULL_BODY, headers=user_headers)
+    assert response.status_code == 403
+    detail = response.json()["detail"]
+    assert "không có quyền quản trị" in detail and "/auth/login" in detail
 
 
 def test_mark_all_offline_resets_every_charge_point(repository):
@@ -66,3 +69,13 @@ def test_mark_all_offline_resets_every_charge_point(repository):
 def test_register_service_hashes_key(repository):
     asyncio.run(DeviceService(repository).register(ChargePointRegistration("CP009", "plain-key-123")))
     assert "plain-key-123" not in repository.key_hashes["CP009"]
+
+
+def test_list_returns_registered_charge_points_without_secrets(client, admin_headers):
+    client.post("/charge-points", json=FULL_BODY, headers=admin_headers)
+    listed = {item["id"]: item for item in client.get("/charge-points", headers=admin_headers).json()}
+    assert set(listed) == {"CP001", "CP002"}
+    assert set(listed["CP002"]) == {
+        "id", "vendor", "model", "connection", "latitude", "longitude", "last_seen", "registered_at",
+    }
+    assert listed["CP002"]["connection"] == "offline" and listed["CP002"]["latitude"] == 21.0285

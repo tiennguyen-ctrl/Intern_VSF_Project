@@ -13,6 +13,7 @@ class User:
     full_name: str
     role: str
     password_hash: str
+    id_tag: str  # mã gửi trong OCPP để trụ biết ai đang sạc; do hệ thống cấp, người dùng không phải nhớ
 
 
 @dataclass(frozen=True)

@@ -1,18 +1,14 @@
 import hashlib
 import hmac
-from datetime import datetime, timezone
 
+from app.clock import utc_now
 from app.modules.device.errors import AuthenticationFailedError, ChargePointNotFoundError
-from app.modules.device.models import ChargePointRegistration, ConnectorStatus, NewChargePoint
+from app.modules.device.models import ChargePoint, ChargePointRegistration, ConnectorStatus, NewChargePoint
 from app.modules.device.repository import ChargePointRepository
 
 
 def _hash_key(auth_key: str) -> str:
     return hashlib.sha256(auth_key.encode("utf-8")).hexdigest()
-
-
-def _now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 class DeviceService:
@@ -39,28 +35,28 @@ class DeviceService:
             raise AuthenticationFailedError(charge_point_id)
 
     async def mark_online(self, charge_point_id: str) -> None:
-        await self._repository.set_connection(charge_point_id, True, _now())
+        await self._repository.set_connection(charge_point_id, True, utc_now())
 
     async def mark_offline(self, charge_point_id: str) -> None:
-        await self._repository.set_connection(charge_point_id, False, _now())
+        await self._repository.set_connection(charge_point_id, False, utc_now())
 
     async def mark_all_offline(self) -> None:
         """Dùng khi server khởi động: chưa có kết nối nào còn mở."""
         await self._repository.set_all_offline()
 
     async def record_heartbeat(self, charge_point_id: str) -> None:
-        await self._repository.touch(charge_point_id, _now())
+        await self._repository.touch(charge_point_id, utc_now())
 
     async def record_boot(self, charge_point_id: str, vendor: str, model: str) -> None:
         await self._repository.save_boot_info(charge_point_id, vendor, model)
-        await self._repository.touch(charge_point_id, _now())
+        await self._repository.touch(charge_point_id, utc_now())
 
     async def record_connector_status(
         self, charge_point_id: str, connector_id: int, status: str, error_code: str
     ) -> None:
         await self._repository.save_connector_status(
-            ConnectorStatus(charge_point_id, connector_id, status, error_code, _now())
+            ConnectorStatus(charge_point_id, connector_id, status, error_code, utc_now())
         )
 
-    async def list_charge_points(self) -> list[dict]:
+    async def list_charge_points(self) -> list[ChargePoint]:
         return await self._repository.list_all()

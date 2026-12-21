@@ -1,12 +1,11 @@
 import re
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field, field_validator
 
 from app.auth import get_current_user
 from app.dependencies import get_account_service
-from app.modules.account.errors import DuplicateEmailError, InvalidCredentialsError
-from app.modules.account.models import User, Vehicle
+from app.modules.account.models import User
 from app.modules.account.service import AccountService
 from app.modules.device.models import ConnectorType
 
@@ -41,62 +40,60 @@ class VehicleBody(BaseModel):
     max_power_kw: float = Field(gt=0)
 
 
-def _user_view(user: User) -> dict:
-    return {"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role}
+class UserOut(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    role: str
+    id_tag: str
 
 
-def _vehicle_view(vehicle: Vehicle) -> dict:
-    return {
-        "id": vehicle.id,
-        "connector_type": vehicle.connector_type,
-        "max_power_kw": vehicle.max_power_kw,
-    }
+class VehicleOut(BaseModel):
+    id: int
+    connector_type: ConnectorType
+    max_power_kw: float
 
 
-@router.post("/auth/register", status_code=status.HTTP_201_CREATED)
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+@router.post("/auth/register", status_code=status.HTTP_201_CREATED, response_model=UserOut)
 async def register(body: Registration, accounts: AccountService = Depends(get_account_service)):
-    try:
-        user = await accounts.register(body.email, body.password, body.full_name)
-    except DuplicateEmailError:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Email đã được đăng ký")
-    return _user_view(user)
+    return await accounts.register(body.email, body.password, body.full_name)
 
 
-@router.post("/auth/login")
+@router.post("/auth/login", response_model=TokenOut)
 async def login(body: Credentials, accounts: AccountService = Depends(get_account_service)):
-    try:
-        token = await accounts.login(body.email, body.password)
-    except InvalidCredentialsError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sai email hoặc mật khẩu")
-    return {"access_token": token, "token_type": "bearer"}
+    return TokenOut(access_token=await accounts.login(body.email, body.password))
 
 
-@router.get("/me")
+@router.get("/me", response_model=UserOut)
 async def read_profile(user: User = Depends(get_current_user)):
-    return _user_view(user)
+    return user
 
 
-@router.patch("/me")
+@router.patch("/me", response_model=UserOut)
 async def update_profile(
     body: ProfileUpdate,
     user: User = Depends(get_current_user),
     accounts: AccountService = Depends(get_account_service),
 ):
-    return _user_view(await accounts.update_full_name(user.id, body.full_name))
+    return await accounts.update_full_name(user.id, body.full_name)
 
 
-@router.get("/me/vehicles")
+@router.get("/me/vehicles", response_model=list[VehicleOut])
 async def list_vehicles(
     user: User = Depends(get_current_user), accounts: AccountService = Depends(get_account_service)
 ):
-    return [_vehicle_view(v) for v in await accounts.list_vehicles(user.id)]
+    return await accounts.list_vehicles(user.id)
 
 
-@router.post("/me/vehicles", status_code=status.HTTP_201_CREATED)
+@router.post("/me/vehicles", status_code=status.HTTP_201_CREATED, response_model=VehicleOut)
 async def add_vehicle(
     body: VehicleBody,
     user: User = Depends(get_current_user),
     accounts: AccountService = Depends(get_account_service),
 ):
-    vehicle = await accounts.add_vehicle(user.id, body.connector_type, body.max_power_kw)
-    return _vehicle_view(vehicle)
+    return await accounts.add_vehicle(user.id, body.connector_type, body.max_power_kw)

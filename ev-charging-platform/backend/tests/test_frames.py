@@ -20,7 +20,9 @@ def test_parse_call_result_and_error_frames():
     assert parse_frame('[4, "abc", "NotImplemented", "x", {}]') == CallError("abc", "NotImplemented", "x")
 
 
-@pytest.mark.parametrize("raw", ["not json", "[1, 2]", "[]", "[3, \"abc\"]", '[2, "abc", "Heartbeat", []]', '[9, "a", {}]'])
+@pytest.mark.parametrize("raw", [
+    "not json", "[1, 2]", "[]", "[3, \"abc\"]", '[2, "abc", "Heartbeat", []]', '[9, "a", {}]',
+])
 def test_parse_frame_rejects_malformed_frames(raw):
     with pytest.raises(MalformedFrameError):
         parse_frame(raw)

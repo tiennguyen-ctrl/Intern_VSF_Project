@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import jwt
 import pytest
@@ -36,7 +36,7 @@ def test_token_rejects_wrong_secret_and_expired():
     other = TokenIssuer("another-0123456789-0123456789-c", 5)
     with pytest.raises(InvalidTokenError):
         issuer.user_id_from(other.issue(1))
-    past = datetime.now(timezone.utc) - timedelta(minutes=1)
+    past = datetime.now(UTC) - timedelta(minutes=1)
     expired = jwt.encode({"sub": "1", "exp": past}, "secret-0123456789-0123456789-ab", algorithm="HS256")
     with pytest.raises(InvalidTokenError):
         issuer.user_id_from(expired)
@@ -101,3 +101,30 @@ def test_vehicles_belong_to_their_owner(client, user_headers, accounts):
 def test_vehicle_rejects_bad_input(client, user_headers):
     for body in ({"connector_type": "Tesla", "max_power_kw": 50}, {"connector_type": "CCS2", "max_power_kw": 0}):
         assert client.post("/me/vehicles", json=body, headers=user_headers).status_code == 422
+
+
+def test_responses_expose_only_declared_fields(client, user_headers):
+    assert set(client.get("/me", headers=user_headers).json()) == {"id", "email", "full_name", "role", "id_tag"}
+    vehicle = client.post("/me/vehicles", json={"connector_type": "CCS2", "max_power_kw": 50}, headers=user_headers)
+    assert set(vehicle.json()) == {"id", "connector_type", "max_power_kw"}
+    token = client.post("/auth/login", json={"email": "driver@example.com", "password": "password-123"})
+    assert set(token.json()) == {"access_token", "token_type"}
+
+
+def test_every_user_gets_a_distinct_short_id_tag_shown_in_the_profile(client):
+    tags = []
+    for number in range(3):
+        body = {"email": f"user{number}@example.com", "password": "password-123", "full_name": "N"}
+        created = client.post("/auth/register", json=body).json()
+        token = client.post("/auth/login", json=body).json()["access_token"]
+        profile = client.get("/me", headers={"Authorization": f"Bearer {token}"}).json()
+        assert profile["id_tag"] == created["id_tag"]
+        tags.append(created["id_tag"])
+    assert len(set(tags)) == 3 and all(0 < len(tag) <= 20 for tag in tags)  # OCPP: idTag tối đa 20 ký tự
+
+
+def test_changing_the_name_keeps_the_id_tag(client, user_headers):
+    before = client.get("/me", headers=user_headers).json()["id_tag"]
+    after = client.patch("/me", json={"full_name": "Tên mới"}, headers=user_headers).json()["id_tag"]
+    assert before == after
+

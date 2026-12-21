@@ -17,7 +17,8 @@ def _call(ws, action, payload):
 
 
 def _start(ws, meter_start=100):
-    return _call(ws, "StartTransaction", {"connectorId": 1, "idTag": "TAG1", "meterStart": meter_start, "timestamp": TIME})
+    payload = {"connectorId": 1, "idTag": "TAG1", "meterStart": meter_start, "timestamp": TIME}
+    return _call(ws, "StartTransaction", payload)
 
 
 def test_start_transaction_returns_transaction_id_and_saves_session(client, session_repository):
@@ -32,7 +33,8 @@ def test_start_transaction_returns_transaction_id_and_saves_session(client, sess
 def test_stop_transaction_saves_meter_stop_and_reason(client, session_repository):
     with _connect(client) as ws:
         _start(ws)
-        reply = _call(ws, "StopTransaction", {"transactionId": 1, "meterStop": 1500, "timestamp": TIME, "reason": "EVDisconnected"})
+        stop = {"transactionId": 1, "meterStop": 1500, "timestamp": TIME, "reason": "EVDisconnected"}
+        reply = _call(ws, "StopTransaction", stop)
     assert reply[2]["idTagInfo"]["status"] == "Accepted"
     assert session_repository.sessions[1]["meter_stop"] == 1500
     assert session_repository.sessions[1]["reason"] == "EVDisconnected"

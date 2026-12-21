@@ -68,3 +68,40 @@ def test_search_with_unknown_vehicle_is_404(client, user_headers, ports):
 
 def test_search_validates_coordinates(client, user_headers):
     assert _search(client, user_headers, latitude=200).status_code == 422
+
+
+def test_search_with_another_users_vehicle_is_404(client, user_headers, other_user_headers, ports):
+    vehicle = client.post(
+        "/me/vehicles", json={"connector_type": "CCS2", "max_power_kw": 50}, headers=other_user_headers
+    ).json()
+    assert _search(client, user_headers, vehicle_id=vehicle["id"]).status_code == 404
+
+
+class RecordingVehicles:
+    """Chỉ ghi lại mình được hỏi gì và trả về một xe Type2 22 kW."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[int, int]] = []
+
+    async def get_vehicle(self, user_id: int, vehicle_id: int):
+        from app.modules.account.models import Vehicle
+
+        self.asked.append((user_id, vehicle_id))
+        return Vehicle(vehicle_id, user_id, ConnectorType.TYPE2, 22.0)
+
+
+def test_service_looks_the_vehicle_up_only_when_one_is_given(station_repository, ports):
+    import asyncio
+
+    from app.modules.station.models import SearchQuery
+    from app.modules.station.service import StationSearch
+
+    vehicles = RecordingVehicles()
+    search = StationSearch(station_repository, vehicles)
+
+    asyncio.run(search.find_free_ports(7, SearchQuery(*HOAN_KIEM, radius_km=50)))
+    assert vehicles.asked == []
+
+    results = asyncio.run(search.find_free_ports(7, SearchQuery(*HOAN_KIEM, radius_km=50, vehicle_id=3)))
+    assert vehicles.asked == [(7, 3)]
+    assert [r.port.charge_point_id for r in results] == ["NEAR_T2"]

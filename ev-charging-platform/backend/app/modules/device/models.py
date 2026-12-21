@@ -12,6 +12,44 @@ class ConnectorStatus:
     updated_at: datetime
 
 
+ERROR_CODE_NONE = "NoError"
+
+
+class ConnectionState(StrEnum):
+    """Trạng thái kết nối của trụ với hệ thống; khớp CHECK của cột connection trong schema."""
+
+    ONLINE = "online"
+    OFFLINE = "offline"
+
+
+class ConnectorState(StrEnum):
+    """Trạng thái đầu sạc theo OCPP 1.6 (ChargePointStatus)."""
+
+    AVAILABLE = "Available"
+    PREPARING = "Preparing"
+    CHARGING = "Charging"
+    SUSPENDED_EVSE = "SuspendedEVSE"
+    SUSPENDED_EV = "SuspendedEV"
+    FINISHING = "Finishing"
+    RESERVED = "Reserved"
+    UNAVAILABLE = "Unavailable"
+    FAULTED = "Faulted"
+
+
+@dataclass(frozen=True)
+class ChargePoint:
+    """Một trụ sạc đã đăng ký (không gồm khóa xác thực)."""
+
+    id: str
+    vendor: str | None
+    model: str | None
+    connection: ConnectionState
+    latitude: float | None
+    longitude: float | None
+    last_seen: datetime | None
+    registered_at: datetime
+
+
 class ConnectorType(StrEnum):
     TYPE2 = "Type2"
     CCS2 = "CCS2"

@@ -1,7 +1,8 @@
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import jwt
 
+from app.clock import utc_now
 from app.modules.account.errors import InvalidTokenError
 
 ALGORITHM = "HS256"
@@ -13,7 +14,7 @@ class TokenIssuer:
         self._ttl = timedelta(minutes=ttl_minutes)
 
     def issue(self, user_id: int) -> str:
-        expires = datetime.now(timezone.utc) + self._ttl
+        expires = utc_now() + self._ttl
         return jwt.encode({"sub": str(user_id), "exp": expires}, self._secret, algorithm=ALGORITHM)
 
     def user_id_from(self, token: str) -> int:

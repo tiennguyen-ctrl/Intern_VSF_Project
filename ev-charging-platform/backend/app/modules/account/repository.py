@@ -11,6 +11,7 @@ class AccountRepository(Protocol):
     async def add_user(self, email: str, password_hash: str, full_name: str, role: str) -> User: ...
     async def get_user(self, user_id: int) -> User: ...
     async def get_user_by_email(self, email: str) -> User: ...
+    async def get_user_by_id_tag(self, id_tag: str) -> User: ...
     async def update_full_name(self, user_id: int, full_name: str) -> User: ...
     async def add_vehicle(self, user_id: int, connector_type: ConnectorType, max_power_kw: float) -> Vehicle: ...
     async def list_vehicles(self, user_id: int) -> list[Vehicle]: ...
@@ -18,7 +19,7 @@ class AccountRepository(Protocol):
 
 
 def _user(row: asyncpg.Record) -> User:
-    return User(row["id"], row["email"], row["full_name"], row["role"], row["password_hash"])
+    return User(row["id"], row["email"], row["full_name"], row["role"], row["password_hash"], row["id_tag"])
 
 
 def _vehicle(row: asyncpg.Record) -> Vehicle:
@@ -44,6 +45,9 @@ class PostgresAccountRepository:
 
     async def get_user_by_email(self, email: str) -> User:
         return self._found(await self._pool.fetchrow("SELECT * FROM users WHERE email = $1", email), email)
+
+    async def get_user_by_id_tag(self, id_tag: str) -> User:
+        return self._found(await self._pool.fetchrow("SELECT * FROM users WHERE id_tag = $1", id_tag), id_tag)
 
     async def update_full_name(self, user_id: int, full_name: str) -> User:
         row = await self._pool.fetchrow(

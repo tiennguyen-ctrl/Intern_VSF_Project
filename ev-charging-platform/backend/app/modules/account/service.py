@@ -1,3 +1,5 @@
+from contextlib import suppress
+
 from app.modules.account.errors import (
     DuplicateEmailError,
     InvalidCredentialsError,
@@ -25,10 +27,8 @@ class AccountService:
 
     async def ensure_admin(self, email: str, password: str) -> None:
         """Tạo tài khoản quản trị nếu chưa có (dùng khi khởi động)."""
-        try:
+        with suppress(DuplicateEmailError):  # đã có admin từ lần khởi động trước
             await self._repository.add_user(_normalize(email), hash_password(password), "Administrator", ROLE_ADMIN)
-        except DuplicateEmailError:
-            pass
 
     async def login(self, email: str, password: str) -> str:
         try:
@@ -44,6 +44,10 @@ class AccountService:
             return await self._repository.get_user(self._tokens.user_id_from(token))
         except UserNotFoundError as error:
             raise InvalidTokenError() from error
+
+    async def user_by_id_tag(self, id_tag: str) -> User:
+        """Người dùng sở hữu `id_tag`; ném UserNotFoundError nếu mã không thuộc ai."""
+        return await self._repository.get_user_by_id_tag(id_tag)
 
     async def update_full_name(self, user_id: int, full_name: str) -> User:
         return await self._repository.update_full_name(user_id, full_name)

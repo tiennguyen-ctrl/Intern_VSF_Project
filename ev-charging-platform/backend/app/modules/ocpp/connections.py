@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from dataclasses import dataclass
 
 from fastapi import WebSocket
 
@@ -36,7 +37,7 @@ class OcppConnection:
         try:
             await self._websocket.send_text(build_call(unique_id, action, payload))
             return await asyncio.wait_for(reply, timeout)
-        except asyncio.TimeoutError as error:
+        except TimeoutError as error:
             raise CommandTimeoutError(action) from error
         finally:
             self._pending.pop(unique_id, None)
@@ -55,6 +56,15 @@ class OcppConnection:
         for reply in self._pending.values():
             if not reply.done():
                 reply.set_exception(ChargePointNotConnectedError())
+
+
+@dataclass(frozen=True)
+class ChargePointSession:
+    """Một phiên kết nối của một trụ: gom những thứ luôn đi cùng nhau khi xử lý bản tin."""
+
+    charge_point_id: str
+    websocket: WebSocket
+    connection: OcppConnection
 
 
 class ConnectionRegistry:

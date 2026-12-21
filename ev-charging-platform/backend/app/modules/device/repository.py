@@ -4,7 +4,14 @@ from typing import Protocol
 import asyncpg
 
 from app.modules.device.errors import ChargePointNotFoundError, DuplicateChargePointError
-from app.modules.device.models import ConnectorStatus, NewChargePoint
+from app.modules.device.models import (
+    ERROR_CODE_NONE,
+    ChargePoint,
+    ConnectionState,
+    ConnectorState,
+    ConnectorStatus,
+    NewChargePoint,
+)
 
 
 class ChargePointRepository(Protocol):
@@ -15,7 +22,7 @@ class ChargePointRepository(Protocol):
     async def touch(self, charge_point_id: str, at: datetime) -> None: ...
     async def save_boot_info(self, charge_point_id: str, vendor: str, model: str) -> None: ...
     async def save_connector_status(self, connector: ConnectorStatus) -> None: ...
-    async def list_all(self) -> list[dict]: ...
+    async def list_all(self) -> list[ChargePoint]: ...
 
 
 class PostgresChargePointRepository:
@@ -31,9 +38,11 @@ class PostgresChargePointRepository:
                 )
                 for spec in charge_point.connectors:
                     await connection.execute(
-                        "INSERT INTO connectors (charge_point_id, connector_id, status, error_code, connector_type, max_power_kw) "
-                        "VALUES ($1, $2, 'Unavailable', 'NoError', $3, $4)",
-                        charge_point.id, spec.connector_id, spec.connector_type.value, spec.max_power_kw,
+                        "INSERT INTO connectors "
+                        "(charge_point_id, connector_id, status, error_code, connector_type, max_power_kw) "
+                        "VALUES ($1, $2, $3, $4, $5, $6)",
+                        charge_point.id, spec.connector_id, ConnectorState.UNAVAILABLE.value, ERROR_CODE_NONE,
+                        spec.connector_type.value, spec.max_power_kw,
                     )
         except asyncpg.UniqueViolationError as error:
             raise DuplicateChargePointError(charge_point.id) from error
@@ -49,11 +58,13 @@ class PostgresChargePointRepository:
     async def set_connection(self, charge_point_id: str, online: bool, at: datetime) -> None:
         await self._pool.execute(
             "UPDATE charge_points SET connection = $2, last_seen = $3 WHERE id = $1",
-            charge_point_id, "online" if online else "offline", at,
+            charge_point_id, (ConnectionState.ONLINE if online else ConnectionState.OFFLINE).value, at,
         )
 
     async def set_all_offline(self) -> None:
-        await self._pool.execute("UPDATE charge_points SET connection = 'offline'")
+        await self._pool.execute(
+            "UPDATE charge_points SET connection = $1", ConnectionState.OFFLINE.value
+        )
 
     async def touch(self, charge_point_id: str, at: datetime) -> None:
         await self._pool.execute(
@@ -78,9 +89,9 @@ class PostgresChargePointRepository:
             connector.error_code, connector.updated_at,
         )
 
-    async def list_all(self) -> list[dict]:
+    async def list_all(self) -> list[ChargePoint]:
         rows = await self._pool.fetch(
             "SELECT id, vendor, model, connection, latitude, longitude, last_seen, registered_at "
             "FROM charge_points ORDER BY id"
         )
-        return [dict(row) for row in rows]
+        return [ChargePoint(**{**row, "connection": ConnectionState(row["connection"])}) for row in rows]
