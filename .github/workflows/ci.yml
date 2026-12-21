@@ -5,15 +5,42 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ev-charging-platform/backend
+    services:
+      postgres:
+        image: timescale/timescaledb:2.17.2-pg16
+        env:
+          POSTGRES_USER: ev
+          POSTGRES_PASSWORD: ev
+          POSTGRES_DB: ev
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ev"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      INTEGRATION_DATABASE_URL: postgresql://ev:ev@localhost:5432/ev
+      INTEGRATION_REDIS_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: ev-charging-platform/backend/requirements-dev.txt
-      - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q
+          cache-dependency-path: |
+            ev-charging-platform/backend/requirements-dev.txt
+            ev-charging-platform/simulator/requirements.txt
+      - run: pip install -r ev-charging-platform/backend/requirements-dev.txt -r ev-charging-platform/simulator/requirements.txt
+      - name: Lint
+        working-directory: ev-charging-platform/backend
+        run: ruff check app tests ../simulator --config ruff.toml
+      - name: Backend tests (unit + integration, coverage gate)
+        working-directory: ev-charging-platform/backend
+        run: python -m pytest -q --cov=app --cov-fail-under=90
+      - name: Simulator tests
+        working-directory: ev-charging-platform/simulator
+        run: python -m pytest -q

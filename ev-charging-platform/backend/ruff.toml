@@ -1,0 +1,6 @@
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "B", "SIM", "UP"]
+# B008: Depends(...) làm giá trị mặc định tham số là cách viết chuẩn của FastAPI.
+ignore = ["B008"]
