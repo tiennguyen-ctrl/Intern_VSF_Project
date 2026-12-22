@@ -82,3 +82,20 @@ def test_failed_background_task_is_reported(capsys):
 
     asyncio.run(scenario())
     assert "hỏng giữa chừng" in capsys.readouterr().out
+
+
+def test_traffic_goes_to_the_injected_log_instead_of_stdout(capsys):
+    lines: list[str] = []
+
+    async def scenario():
+        ws = ScriptedWebSocket(lambda uid: [[CALL_RESULT, uid, {"ok": 1}]])
+        charge_point = ChargePoint(ws, "CPX", log=lines.append)
+        reader = asyncio.create_task(charge_point.read_loop())
+        try:
+            await asyncio.wait_for(charge_point.call("Heartbeat", {}), GUARD_SECONDS)
+        finally:
+            reader.cancel()
+
+    asyncio.run(scenario())
+    assert lines == ["[CPX] Heartbeat -> {'ok': 1}"]
+    assert capsys.readouterr().out == ""

@@ -84,7 +84,7 @@ class RecordingVehicles:
         self.asked: list[tuple[int, int]] = []
 
     async def get_vehicle(self, user_id: int, vehicle_id: int):
-        from app.modules.account.models import Vehicle
+        from app.modules.vehicle.models import Vehicle
 
         self.asked.append((user_id, vehicle_id))
         return Vehicle(vehicle_id, user_id, ConnectorType.TYPE2, 22.0)

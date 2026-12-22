@@ -12,13 +12,13 @@ class InvalidPayloadError(Exception):
 
 def _as_str(value: Any) -> str:
     if not isinstance(value, str):
-        raise ValueError("không phải chuỗi")
+        raise TypeError("không phải chuỗi")
     return value
 
 
 def _as_list(value: Any) -> list:
     if not isinstance(value, list):
-        raise ValueError("không phải danh sách")
+        raise TypeError("không phải danh sách")
     return value
 
 

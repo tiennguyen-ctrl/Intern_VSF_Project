@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, UTC
 
 import pytest
 
-from app.modules.account.errors import DuplicateEmailError, UserNotFoundError, VehicleNotFoundError
+from app.modules.account.errors import DuplicateEmailError, UserNotFoundError
 from app.modules.account.repository import PostgresAccountRepository
 from app.modules.device.errors import ChargePointNotFoundError, DuplicateChargePointError
 from app.modules.device.models import (
@@ -24,9 +24,12 @@ from app.modules.reservation.errors import (
 from app.modules.reservation.models import NewReservation, ReservationStatus
 from app.modules.reservation.repository import PostgresReservationRepository
 from app.modules.reservation.service import ReservationService
+from app.modules.session.errors import UnknownTransactionError
 from app.modules.session.models import MeterSample, NewSession, SessionStop
 from app.modules.session.repository import PostgresSessionRepository
 from app.modules.station.repository import PostgresStationRepository
+from app.modules.vehicle.errors import VehicleNotFoundError
+from app.modules.vehicle.repository import PostgresVehicleRepository
 from tests.fakes import InMemorySlotLock
 from tests.policy import POLICY
 from tests.integration.conftest import requires_services
@@ -243,7 +246,7 @@ def test_expire_no_shows_updates_the_real_database(run_integration):
     run_integration(scenario)
 
 
-def test_accounts_and_vehicles(run_integration):
+def test_accounts(run_integration):
     async def scenario(env):
         repo = PostgresAccountRepository(env.pool)
         user = await repo.add_user(env.email(), "hash", "An", "user")
@@ -257,12 +260,40 @@ def test_accounts_and_vehicles(run_integration):
         with pytest.raises(UserNotFoundError):
             await repo.get_user_by_email(env.email("missing"))
         assert (await repo.update_full_name(user.id, "Tên mới")).full_name == "Tên mới"
-        vehicle = await repo.add_vehicle(user.id, ConnectorType.GBT, 60.0)
-        assert [v.id for v in await repo.list_vehicles(user.id)] == [vehicle.id]
-        assert (await repo.get_vehicle(user.id, vehicle.id)).connector_type is ConnectorType.GBT
-        stranger = await repo.add_user(env.email("b"), "hash", "Lạ", "user")
+
+    run_integration(scenario)
+
+
+def test_vehicles_belong_to_their_owner_in_postgres(run_integration):
+    async def scenario(env):
+        users = PostgresAccountRepository(env.pool)
+        repo = PostgresVehicleRepository(env.pool)
+        owner = await users.add_user(env.email(), "hash", "An", "user")
+        stranger = await users.add_user(env.email("b"), "hash", "Lạ", "user")
+        vehicle = await repo.add(owner.id, ConnectorType.GBT, 60.0)
+        assert [v.id for v in await repo.list_for_user(owner.id)] == [vehicle.id]
+        assert (await repo.get(owner.id, vehicle.id)).connector_type is ConnectorType.GBT
         with pytest.raises(VehicleNotFoundError):
-            await repo.get_vehicle(stranger.id, vehicle.id)
+            await repo.get(stranger.id, vehicle.id)
+
+    run_integration(scenario)
+
+
+def test_session_get_returns_the_stored_session_with_the_first_stop(run_integration):
+    async def scenario(env):
+        repo = PostgresSessionRepository(env.pool)
+        charge_point_id = await env.add_charge_point()
+        start, end = datetime(2026, 12, 22, 8, tzinfo=UTC), datetime(2026, 12, 22, 9, tzinfo=UTC)
+        transaction_id = await repo.start(NewSession(charge_point_id, 1, "U1", 100, start))
+        assert (await repo.get(charge_point_id, transaction_id)).meter_stop is None
+        await repo.stop(SessionStop(charge_point_id, transaction_id, 5_100, end, "Local"))
+        await repo.stop(SessionStop(charge_point_id, transaction_id, 9_999, end, "Other"))  # gửi lại: giữ lần đầu
+        stored = await repo.get(charge_point_id, transaction_id)
+        assert (stored.id_tag, stored.energy_wh, stored.stop_reason, stored.stopped_at) == ("U1", 5_000, "Local", end)
+        with pytest.raises(UnknownTransactionError):
+            await repo.get(charge_point_id, transaction_id + 1000)
+        with pytest.raises(UnknownTransactionError):
+            await repo.get(await env.add_charge_point("2"), transaction_id)  # của trụ khác
 
     run_integration(scenario)
 

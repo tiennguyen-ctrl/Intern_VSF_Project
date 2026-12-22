@@ -23,8 +23,10 @@ def charge_point_credentials(index: int) -> tuple[str, str]:
     return f"CP{index:03d}", f"secret-key-{index}"
 
 
-def request_json(method: str, path: str, body: dict | None = None, token: str | None = None) -> dict:
-    headers = {"Content-Type": "application/json"}
+def request_json(
+    method: str, path: str, body: dict | None = None, token: str | None = None, headers: dict | None = None
+) -> dict:
+    headers = {"Content-Type": "application/json", **(headers or {})}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = json.dumps(body).encode() if body is not None else None
@@ -33,8 +35,8 @@ def request_json(method: str, path: str, body: dict | None = None, token: str | 
         return json.load(response)
 
 
-def post_json(path: str, body: dict, token: str | None = None) -> dict:
-    return request_json("POST", path, body, token)
+def post_json(path: str, body: dict, token: str | None = None, headers: dict | None = None) -> dict:
+    return request_json("POST", path, body, token, headers)
 
 
 def admin_token() -> str:

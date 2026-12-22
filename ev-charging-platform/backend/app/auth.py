@@ -1,7 +1,7 @@
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.dependencies import get_account_service
+from app.modules.account.dependencies import get_account_service
 from app.modules.account.errors import InvalidTokenError
 from app.modules.account.models import ROLE_ADMIN, User
 from app.modules.account.service import AccountService

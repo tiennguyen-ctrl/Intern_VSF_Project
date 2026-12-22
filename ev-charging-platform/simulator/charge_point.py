@@ -1,13 +1,10 @@
 """Một trụ sạc giả lập: hành vi của trụ (boot, báo trạng thái, phiên sạc, lệnh từ xa) trên đường truyền OCPP."""
 import asyncio
-import base64
 from collections.abc import Coroutine
-from contextlib import asynccontextmanager
 from datetime import datetime, UTC
 
-import websockets
-
-from ocpp_link import OcppLink
+from errors import StartRefusedError
+from ocpp_link import Log, OcppLink
 
 
 ACCEPTED = "Accepted"
@@ -17,17 +14,10 @@ def now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-class StartRefusedError(Exception):
-    """Server không cho bắt đầu sạc (ví dụ đầu sạc đang được người khác giữ chỗ)."""
-
-    def __init__(self, id_tag: str, status: str) -> None:
-        super().__init__(f"server từ chối idTag {id_tag!r} bắt đầu sạc: {status}")
-        self.status = status
-
-
 class ChargePoint:
-    def __init__(self, ws, charge_point_id: str, connector_id: int = 1) -> None:
+    def __init__(self, ws, charge_point_id: str, connector_id: int = 1, log: Log = print) -> None:
         self.id = charge_point_id
+        self._log = log
         self._connector_id = connector_id
         self._background: set[asyncio.Task] = set()
         self.heartbeat_interval = 30
@@ -37,7 +27,7 @@ class ChargePoint:
         self._link = OcppLink(ws, charge_point_id, {
             "RemoteStartTransaction": self._on_remote_start,
             "RemoteStopTransaction": self._on_remote_stop,
-        })
+        }, log)
 
     @property
     def transaction_id(self) -> int | None:
@@ -130,25 +120,4 @@ class ChargePoint:
     def _finish_background(self, task: asyncio.Task) -> None:
         self._background.discard(task)
         if not task.cancelled() and task.exception() is not None:
-            print(f"[{self.id}] LỖI tác vụ nền: {task.exception()!r}")
-
-
-def connection_factory(url: str, charge_point_id: str, key: str):
-    """Trả về hàm mở một kết nối mới của trụ; dùng `async with connect() as charge_point`."""
-
-    @asynccontextmanager
-    async def connect():
-        token = base64.b64encode(f"{charge_point_id}:{key}".encode()).decode()
-        async with websockets.connect(
-            f"{url}/{charge_point_id}",
-            subprotocols=["ocpp1.6"],
-            additional_headers={"Authorization": f"Basic {token}"},
-        ) as ws:
-            charge_point = ChargePoint(ws, charge_point_id)
-            reader = asyncio.create_task(charge_point.read_loop())
-            try:
-                yield charge_point
-            finally:
-                reader.cancel()
-
-    return connect
+            self._log(f"[{self.id}] LỖI tác vụ nền: {task.exception()!r}")

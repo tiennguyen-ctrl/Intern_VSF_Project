@@ -92,6 +92,19 @@ def test_unknown_charge_point_returns_404_and_points_to_search(client, user_head
     assert "/stations/search" in response.json()["detail"]
 
 
+def test_unpaid_penalty_returns_409_and_points_to_the_orders(client, user_headers):
+    class Owes:
+        async def has_unpaid_penalty(self, user_id: int) -> bool:
+            return True
+
+    app.dependency_overrides[get_reservation_service] = lambda: ReservationService(
+        InMemoryReservationRepository(), InMemorySlotLock(), POLICY, debts=Owes()
+    )
+    response = client.post("/reservations", json=body(), headers=user_headers)
+    assert response.status_code == 409
+    assert "GET /me/orders" in response.json()["detail"]
+
+
 def test_cancel_returns_the_cancelled_reservation(client, user_headers):
     reservation_id = client.post("/reservations", json=body(), headers=user_headers).json()["id"]
     response = client.delete(f"/reservations/{reservation_id}", headers=user_headers)

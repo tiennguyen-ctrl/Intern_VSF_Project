@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from app.modules.account.models import Vehicle
+from app.modules.vehicle.models import Vehicle
 from app.modules.station.geo import distance_km
 from app.modules.station.models import FreePort, SearchCriteria, SearchQuery, SearchResult
 from app.modules.station.repository import StationRepository

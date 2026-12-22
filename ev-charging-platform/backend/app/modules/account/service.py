@@ -6,11 +6,10 @@ from app.modules.account.errors import (
     InvalidTokenError,
     UserNotFoundError,
 )
-from app.modules.account.models import ROLE_ADMIN, ROLE_USER, User, Vehicle
+from app.modules.account.models import ROLE_ADMIN, ROLE_USER, User
 from app.modules.account.passwords import hash_password, verify_password
 from app.modules.account.repository import AccountRepository
 from app.modules.account.tokens import TokenIssuer
-from app.modules.device.models import ConnectorType
 
 
 def _normalize(email: str) -> str:
@@ -51,12 +50,3 @@ class AccountService:
 
     async def update_full_name(self, user_id: int, full_name: str) -> User:
         return await self._repository.update_full_name(user_id, full_name)
-
-    async def add_vehicle(self, user_id: int, connector_type: ConnectorType, max_power_kw: float) -> Vehicle:
-        return await self._repository.add_vehicle(user_id, connector_type, max_power_kw)
-
-    async def list_vehicles(self, user_id: int) -> list[Vehicle]:
-        return await self._repository.list_vehicles(user_id)
-
-    async def get_vehicle(self, user_id: int, vehicle_id: int) -> Vehicle:
-        return await self._repository.get_vehicle(user_id, vehicle_id)

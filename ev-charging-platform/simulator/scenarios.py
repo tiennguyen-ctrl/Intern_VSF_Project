@@ -2,7 +2,7 @@
 import asyncio
 from dataclasses import dataclass
 
-from charge_point import StartRefusedError
+from errors import StartRefusedError
 
 METER_READINGS_WH = (1000, 2500, 4000)
 

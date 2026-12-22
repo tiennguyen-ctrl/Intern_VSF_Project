@@ -5,10 +5,12 @@ Chỉ lo khung bản tin (CALL, CALL_RESULT, CALL_ERROR); không biết gì về
 import asyncio
 import json
 import uuid
-from collections.abc import Mapping
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 CALL, CALL_RESULT, CALL_ERROR = 2, 3, 4
+
+# Nơi ghi nhật ký; mặc định in ra màn hình, test truyền hàm khác để kiểm tra nội dung.
+Log = Callable[[str], None]
 
 # Nhận payload của lệnh từ server, trả True nếu chấp nhận.
 CommandHandler = Callable[[dict], bool]
@@ -23,9 +25,12 @@ class ServerRejectedError(Exception):
 
 
 class OcppLink:
-    def __init__(self, ws, name: str, command_handlers: Mapping[str, CommandHandler]) -> None:
+    def __init__(
+        self, ws, name: str, command_handlers: Mapping[str, CommandHandler], log: Log = print
+    ) -> None:
         self._ws = ws
         self._name = name
+        self._log = log
         self._command_handlers = command_handlers
         self._pending: dict[str, asyncio.Future] = {}
 
@@ -44,9 +49,9 @@ class OcppLink:
         try:
             result = await reply
         except ServerRejectedError as error:
-            print(f"[{self._name}] {action} -> LỖI {error}")
+            self._log(f"[{self._name}] {action} -> LỖI {error}")
             raise
-        print(f"[{self._name}] {action} -> {result}")
+        self._log(f"[{self._name}] {action} -> {result}")
         return result
 
     def abort(self) -> None:
@@ -77,7 +82,7 @@ class OcppLink:
             self._settle(unique_id, error=error)
 
     async def _answer(self, unique_id: str, action: str, payload: dict) -> None:
-        print(f"[{self._name}] <- server: {action} {payload}")
+        self._log(f"[{self._name}] <- server: {action} {payload}")
         handler = self._command_handlers.get(action)
         if handler is None:
             await self._ws.send(json.dumps([CALL_ERROR, unique_id, "NotImplemented", action, {}]))

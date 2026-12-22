@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from datetime import datetime
 
@@ -9,7 +9,9 @@ from app.modules.reservation.errors import (
     InvalidTimeWindowError,
     TimeWindowProblem,
     TooManyReservationsError,
+    UnpaidPenaltyError,
 )
+from app.modules.reservation.listeners import DebtCheck, NoDebts, ReservationEvents, ReservationListener
 from app.modules.reservation.locks import SlotLock
 from app.modules.reservation.models import NewReservation, Reservation, ReservationStatus
 from app.modules.reservation.policy import ReservationPolicy
@@ -24,15 +26,21 @@ class ReservationService:
         policy: ReservationPolicy,
         *,
         clock: Callable[[], datetime] = utc_now,
+        listeners: Sequence[ReservationListener] = (),
+        debts: DebtCheck = NoDebts(),
     ) -> None:
         self._repository = repository
         self._slot_lock = slot_lock
         self._policy = policy
         self._clock = clock
+        self._events = ReservationEvents(listeners)
+        self._debts = debts
 
     async def reserve(self, request: NewReservation) -> Reservation:
         now = self._clock()
         self._check_time_window(request, now)
+        if await self._debts.has_unpaid_penalty(request.user_id):
+            raise UnpaidPenaltyError(request.user_id)
         await self._check_active_limit(request.user_id, now)
         async with self._slot_lock.hold(request.charge_point_id, request.connector_id):
             return await self._repository.add(request)
@@ -42,7 +50,12 @@ class ReservationService:
         if reservation.status is not ReservationStatus.HELD:
             raise InvalidReservationStateError(f"Giữ chỗ {reservation_id} đang ở trạng thái {reservation.status}")
         # Đổi có điều kiện: nếu giữa hai bước giữ chỗ bị đổi trạng thái, repository ném InvalidReservationStateError.
-        return await self._repository.change_status(reservation_id, ReservationStatus.HELD, ReservationStatus.CANCELLED)
+        cancelled = await self._repository.change_status(
+            reservation_id, ReservationStatus.HELD, ReservationStatus.CANCELLED
+        )
+        if self._is_late_cancel(reservation):
+            await self._events.late_cancel(cancelled)
+        return cancelled
 
     async def list_mine(self, user_id: int) -> list[Reservation]:
         return await self._repository.list_for_user(user_id)
@@ -52,8 +65,11 @@ class ReservationService:
         expired = 0
         for reservation in await self._repository.list_no_shows(self._clock(), self._policy.no_show_grace):
             with suppress(InvalidReservationStateError):  # vừa bị hủy hoặc bắt đầu sạc giữa chừng: bỏ qua
-                await self._repository.change_status(reservation.id, ReservationStatus.HELD, ReservationStatus.EXPIRED)
+                no_show = await self._repository.change_status(
+                    reservation.id, ReservationStatus.HELD, ReservationStatus.EXPIRED
+                )
                 expired += 1
+                await self._events.no_show(no_show)
         return expired
 
     async def claim_connector(self, user_id: int, charge_point_id: str, connector_id: int) -> None:
@@ -85,6 +101,10 @@ class ReservationService:
         return await self._repository.list_current(
             charge_point_id, connector_id, self._clock(), self._policy.no_show_grace
         )
+
+    def _is_late_cancel(self, reservation: Reservation) -> bool:
+        """Hủy từ `late_cancel_window` trước giờ bắt đầu trở đi (kể cả sau giờ bắt đầu) là hủy muộn."""
+        return self._clock() >= reservation.starts_at - self._policy.late_cancel_window
 
     async def _check_active_limit(self, user_id: int, now: datetime) -> None:
         mine = await self._repository.list_for_user(user_id)

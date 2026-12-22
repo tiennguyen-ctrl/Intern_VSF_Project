@@ -1,4 +1,3 @@
-import asyncio
 from datetime import datetime, timedelta, UTC
 
 import jwt
@@ -86,27 +85,8 @@ def test_update_full_name(client, user_headers):
     assert response.json()["full_name"] == "Tên mới"
 
 
-def test_vehicles_belong_to_their_owner(client, user_headers, accounts):
-    created = client.post(
-        "/me/vehicles", json={"connector_type": "CCS2", "max_power_kw": 100}, headers=user_headers
-    )
-    assert created.status_code == 201
-    assert client.get("/me/vehicles", headers=user_headers).json() == [created.json()]
-    asyncio.run(accounts.register("other@example.com", "password-123", "Other"))
-    token = asyncio.run(accounts.login("other@example.com", "password-123"))
-    other = {"Authorization": f"Bearer {token}"}
-    assert client.get("/me/vehicles", headers=other).json() == []
-
-
-def test_vehicle_rejects_bad_input(client, user_headers):
-    for body in ({"connector_type": "Tesla", "max_power_kw": 50}, {"connector_type": "CCS2", "max_power_kw": 0}):
-        assert client.post("/me/vehicles", json=body, headers=user_headers).status_code == 422
-
-
 def test_responses_expose_only_declared_fields(client, user_headers):
     assert set(client.get("/me", headers=user_headers).json()) == {"id", "email", "full_name", "role", "id_tag"}
-    vehicle = client.post("/me/vehicles", json={"connector_type": "CCS2", "max_power_kw": 50}, headers=user_headers)
-    assert set(vehicle.json()) == {"id", "connector_type", "max_power_kw"}
     token = client.post("/auth/login", json={"email": "driver@example.com", "password": "password-123"})
     assert set(token.json()) == {"access_token", "token_type"}
 

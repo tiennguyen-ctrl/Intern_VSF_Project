@@ -28,6 +28,13 @@ class TooManyReservationsError(Exception):
         self.limit = limit
 
 
+class UnpaidPenaltyError(Exception):
+    """Người dùng còn khoản phạt chưa thanh toán nên chưa được đặt chỗ mới."""
+
+    def __init__(self, user_id: int) -> None:
+        super().__init__(f"Người dùng {user_id} còn khoản phạt chưa thanh toán")
+
+
 class TimeWindowProblem(StrEnum):
     NO_TIMEZONE = "no_timezone"
     IN_THE_PAST = "in_the_past"

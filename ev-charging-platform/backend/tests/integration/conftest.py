@@ -67,6 +67,20 @@ async def _cleanup(env: Env) -> None:
         f"{env.prefix}-%",
     )
     await env.pool.execute("DELETE FROM ledger_transfers WHERE idempotency_key LIKE $1", f"{env.prefix}-%")
+    # Bút toán của đơn có khóa chống trùng 'payment-order:<id>' (không mang tiền tố test), xóa trước khi xóa đơn.
+    test_orders = (
+        "SELECT 'payment-order:' || id FROM payment_orders "
+        "WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)"
+    )
+    await env.pool.execute(
+        "DELETE FROM ledger_entries WHERE transfer_id IN "
+        f"(SELECT id FROM ledger_transfers WHERE idempotency_key IN ({test_orders}))",
+        like_email,
+    )
+    await env.pool.execute(f"DELETE FROM ledger_transfers WHERE idempotency_key IN ({test_orders})", like_email)
+    await env.pool.execute(
+        "DELETE FROM payment_orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)", like_email
+    )
     await env.pool.execute(
         "DELETE FROM vehicles WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)", like_email
     )

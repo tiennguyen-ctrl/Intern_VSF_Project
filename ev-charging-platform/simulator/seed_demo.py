@@ -12,7 +12,7 @@ import random
 import sys
 from datetime import datetime, timedelta, UTC
 
-from charge_point import connection_factory
+from connection import connection_factory
 from backend_api import charge_point_credentials, register
 from config import CENTRAL_SYSTEM_URL
 

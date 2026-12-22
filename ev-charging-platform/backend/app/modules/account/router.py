@@ -4,10 +4,9 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field, field_validator
 
 from app.auth import get_current_user
-from app.dependencies import get_account_service
+from app.modules.account.dependencies import get_account_service
 from app.modules.account.models import User
 from app.modules.account.service import AccountService
-from app.modules.device.models import ConnectorType
 
 router = APIRouter(tags=["account"])
 
@@ -35,23 +34,12 @@ class ProfileUpdate(BaseModel):
     full_name: str = Field(min_length=1, max_length=100)
 
 
-class VehicleBody(BaseModel):
-    connector_type: ConnectorType
-    max_power_kw: float = Field(gt=0)
-
-
 class UserOut(BaseModel):
     id: int
     email: str
     full_name: str
     role: str
     id_tag: str
-
-
-class VehicleOut(BaseModel):
-    id: int
-    connector_type: ConnectorType
-    max_power_kw: float
 
 
 class TokenOut(BaseModel):
@@ -81,19 +69,3 @@ async def update_profile(
     accounts: AccountService = Depends(get_account_service),
 ):
     return await accounts.update_full_name(user.id, body.full_name)
-
-
-@router.get("/me/vehicles", response_model=list[VehicleOut])
-async def list_vehicles(
-    user: User = Depends(get_current_user), accounts: AccountService = Depends(get_account_service)
-):
-    return await accounts.list_vehicles(user.id)
-
-
-@router.post("/me/vehicles", status_code=status.HTTP_201_CREATED, response_model=VehicleOut)
-async def add_vehicle(
-    body: VehicleBody,
-    user: User = Depends(get_current_user),
-    accounts: AccountService = Depends(get_account_service),
-):
-    return await accounts.add_vehicle(user.id, body.connector_type, body.max_power_kw)

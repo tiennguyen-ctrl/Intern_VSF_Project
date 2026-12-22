@@ -4,7 +4,8 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from charge_point import ChargePoint, StartRefusedError
+from charge_point import ChargePoint
+from errors import StartRefusedError
 from ocpp_link import CALL, CALL_ERROR, CALL_RESULT
 from scenarios import ScenarioConfig, reserved
 from tests.test_charge_point import ScriptedWebSocket

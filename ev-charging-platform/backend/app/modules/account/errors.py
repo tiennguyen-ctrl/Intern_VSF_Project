@@ -6,10 +6,6 @@ class UserNotFoundError(Exception):
     """Không có người dùng này."""
 
 
-class VehicleNotFoundError(Exception):
-    """Không có xe này của người dùng."""
-
-
 class InvalidCredentialsError(Exception):
     """Sai email hoặc mật khẩu."""
 

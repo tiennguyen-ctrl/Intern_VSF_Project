@@ -8,9 +8,14 @@ from app.modules.reservation.errors import (
     SlotTakenError,
     TimeWindowProblem,
     TooManyReservationsError,
+    UnpaidPenaltyError,
 )
 from app.modules.reservation.policy import ReservationPolicy
 
+UNPAID_PENALTY = (
+    "Bạn còn khoản phạt chưa thanh toán nên chưa đặt chỗ mới được. "
+    "Hãy xem các đơn ở GET /me/orders rồi trả bằng mã QR (GET /me/orders/{id}/payment)."
+)
 SLOT_TAKEN = (
     "Đầu sạc đã có người giữ chỗ trong khung giờ này. "
     "Hãy chọn khung giờ khác hoặc đầu sạc khác (xem GET /stations/search)."
@@ -43,6 +48,7 @@ def reservation_errors(policy: ReservationPolicy) -> ErrorTable:
     time_window = _time_window_messages(policy)
     return {
         SlotTakenError: (status.HTTP_409_CONFLICT, SLOT_TAKEN),
+        UnpaidPenaltyError: (status.HTTP_409_CONFLICT, UNPAID_PENALTY),
         ReservationNotFoundError: (status.HTTP_404_NOT_FOUND, NO_RESERVATION),
         InvalidReservationStateError: (
             status.HTTP_409_CONFLICT,

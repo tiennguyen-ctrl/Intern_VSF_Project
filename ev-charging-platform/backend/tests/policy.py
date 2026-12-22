@@ -8,4 +8,5 @@ POLICY = ReservationPolicy(
     max_advance=timedelta(days=7),
     max_active=3,
     no_show_grace=timedelta(minutes=15),
+    late_cancel_window=timedelta(minutes=30),
 )

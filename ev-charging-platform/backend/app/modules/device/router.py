@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 
 from app.auth import require_admin
-from app.dependencies import get_device_service
+from app.modules.device.dependencies import get_device_service
 from app.modules.device.models import ChargePointRegistration, ConnectionState, ConnectorSpec, ConnectorType
 from app.modules.device.service import DeviceService
 

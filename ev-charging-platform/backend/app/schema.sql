@@ -155,3 +155,19 @@ CREATE CONSTRAINT TRIGGER ledger_entries_balance
     AFTER INSERT ON ledger_entries
     DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION ledger_transfer_must_balance();
+
+-- Đơn thanh toán: một khoản người dùng phải trả (phí sạc hoặc tiền phạt) bằng cách quét QR trả thẳng qua ngân hàng.
+-- source_key nói đơn sinh ra từ đâu (ví dụ 'reservation:12'); UNIQUE để sự kiện gửi lặp không tạo đơn đôi.
+-- reference là nội dung chuyển khoản, sinh từ id (giống id_tag của users), ngân hàng báo về theo mã này.
+CREATE TABLE IF NOT EXISTS payment_orders (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    BIGINT NOT NULL REFERENCES users (id),
+    kind       TEXT NOT NULL CHECK (kind IN ('charge', 'penalty')),
+    amount_vnd BIGINT NOT NULL CHECK (amount_vnd > 0),
+    source_key TEXT NOT NULL UNIQUE,
+    status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'expired')),
+    expires_at TIMESTAMPTZ NOT NULL,
+    reference  TEXT GENERATED ALWAYS AS ('EV' || id::text) STORED UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS payment_orders_user ON payment_orders (user_id);
