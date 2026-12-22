@@ -69,7 +69,7 @@ Theo các nhãn (bắt buộc) / (làm thêm) trong mindmap (nhãn nằm ở t�
 - Nhánh 7: giao diện vận hành (dashboard trạm, doanh thu, cảnh báo sự cố)
 
 **Ngoài phạm vi**
-- Thanh toán thật qua ngân hàng: mã QR theo định dạng VietQR nhưng bước xác nhận đã chuyển tiền do "ngân hàng giả" thay thế; nhận thông báo của đơn vị trung gian thanh toán thật là hướng phát triển
+- Thanh toán thật qua ngân hàng: mã QR theo định dạng VietQR nhưng bước xác nhận đã chuyển tiền do "ngân hàng giả" (hoặc quản trị viên xác nhận tay) thay thế; nhận thông báo từ VNPay sandbox dự kiến 24/12/2026 (xem mục 11)
 - Trụ sạc phần cứng thật
 - App di động gốc (giao diện là web/PWA, mở bằng trình duyệt trên Android, iOS, macOS và Windows, không cần file APK hay app riêng cho từng hệ điều hành)
 
@@ -162,8 +162,8 @@ graph LR
     root["ev-charging-platform/"]
     root --> readme["README.md"]
     root --> topdown["top-down approach using mindmap-XMind tool/<br/>mindmap.jpeg, file .xmind, outline .md"]
-    root --> backend["backend/<br/>FastAPI: ocpp, device, session, account, station, reservation, ledger; kiểm thử trong backend/tests"]
-    backend -.-> planned["payment, pricing, ai<br/>dự kiến, chưa tạo"]
+    root --> backend["backend/<br/>FastAPI: ocpp, device, session, account, vehicle, station, reservation, ledger, payment; kiểm thử trong backend/tests"]
+    backend -.-> planned["pricing, ai<br/>dự kiến, chưa tạo"]
     root --> simulator["simulator/<br/>giả lập trụ sạc OCPP, kịch bản lỗi, dữ liệu demo"]
     root -.-> frontend["frontend/<br/>web/PWA"]
     root -.-> docs["docs/<br/>assumptions.md, kiến trúc, ADR"]
@@ -185,7 +185,8 @@ docker compose up --build
 - Tìm đầu sạc rảnh: `GET /stations/search?latitude=&longitude=&radius_km=` (cần đăng nhập), thêm `vehicle_id` để lọc theo đầu sạc của xe (công suất sạc thực tế là mức nhỏ hơn giữa xe và đầu sạc) hoặc `connector_type`, `min_power_kw`. Chỉ trả đầu sạc đang `Available` của trụ đang online và đã có vị trí, sắp xếp theo khoảng cách. Trụ đăng ký từ trước bước này chưa có vị trí nên không xuất hiện; cần đăng ký lại với vị trí.
 - Giữ chỗ (cần đăng nhập): `POST /reservations` với `{"charge_point_id","connector_id","starts_at","ends_at"}` (giờ có múi giờ), `DELETE /reservations/{id}`, `GET /me/reservations`. Khóa Redis chặn đặt trùng khi nhiều người đặt cùng lúc; ràng buộc trong cơ sở dữ liệu là lớp bảo vệ thứ hai. Giữ chỗ chưa bắt đầu sạc sau 15 phút kể từ giờ bắt đầu tự chuyển `expired` (quét mỗi 60 giây). Mọi lỗi trả thông báo tiếng Việt nêu lỗi gì và cách khắc phục (ví dụ trùng giờ trả 409 kèm gợi ý đổi khung giờ).
 - Bắt đầu sạc theo giữ chỗ: mỗi tài khoản có `id_tag` (dạng `U{id}`, xem `GET /me`). StartTransaction của `id_tag` đó trên đầu sạc đã giữ chỗ đổi giữ chỗ sang `used`; `idTag` khác (kể cả khách như `TAG1`) bị trả `Blocked`; đầu sạc không có giữ chỗ thì ai cũng sạc được.
-- Cấu hình (biến môi trường, xem `backend/app/config.py`): `JWT_SECRET` **bắt buộc** (từ 32 ký tự), `LOG_LEVEL`, và cho giữ chỗ `RESERVATION_GRACE_MINUTES` (15), `RESERVATION_MAX_DURATION_HOURS` (4), `RESERVATION_MAX_ADVANCE_DAYS` (7), `RESERVATION_MAX_ACTIVE` (3), `RESERVATION_EXPIRY_INTERVAL_SECONDS` (60).
+- Thanh toán QR (cần đăng nhập): khi phiên sạc của tài khoản dừng, hệ thống tự tạo đơn thanh toán theo biểu giá (phiên của khách như `TAG1` không tạo đơn); hủy muộn hoặc no-show tạo đơn phạt. `GET /me/orders` xem đơn, `GET /me/orders/{id}/payment` lấy thông tin chuyển khoản và link ảnh QR (nội dung chuyển khoản là mã đơn `EV<id>`). Xác nhận đã trả: `POST /payments/webhook` (header `X-Webhook-Secret`, thân `{"reference","amount"}`; sai số tiền trả 422, sai bí mật 401, gửi lại không ghi sổ hai lần), hoặc quản trị viên `POST /admin/orders/{id}/confirm`. Ngân hàng giả: trong `simulator/`, `python fake_bank.py <mã đơn> <số tiền>`. Đơn sạc quá hạn (mặc định 24 giờ) tự chuyển `expired`; đơn phạt không hết hạn. Thông tin tài khoản nhận tiền trong `.env.example` là giá trị giả; tài khoản thật chỉ đặt trong `.env` cá nhân.
+- Cấu hình (biến môi trường, xem `backend/app/config.py`): `JWT_SECRET` **bắt buộc** (từ 32 ký tự), `LOG_LEVEL`, và cho giữ chỗ `RESERVATION_GRACE_MINUTES` (15), `RESERVATION_MAX_DURATION_HOURS` (4), `RESERVATION_MAX_ADVANCE_DAYS` (7), `RESERVATION_MAX_ACTIVE` (3), `RESERVATION_EXPIRY_INTERVAL_SECONDS` (60), `RESERVATION_LATE_CANCEL_MINUTES` (30); cho thanh toán `PAYMENT_BANK_ID`, `PAYMENT_ACCOUNT_NUMBER`, `PAYMENT_ACCOUNT_NAME`, `PAYMENT_QR_BASE_URL`, `PAYMENT_QR_TEMPLATE`, `PAYMENT_WEBHOOK_SECRET` (từ 16 ký tự; chưa đặt thì webhook trả 503), `PAYMENT_ORDER_LIFETIME_MINUTES` (1440), `PAYMENT_EXPIRY_INTERVAL_SECONDS` (60), `TARIFF_VND_PER_KWH` (3500), `PENALTY_LATE_CANCEL_VND` (10000), `PENALTY_NO_SHOW_VND` (20000).
 - Trụ giả lập: `pip install -r simulator/requirements.txt`, rồi trong `simulator/` chạy `python main.py`. Tự đăng ký trụ qua API bằng tài khoản quản trị (biến `ADMIN_EMAIL`, `ADMIN_PASSWORD`), mỗi trụ cách nhau khoảng 1 km quanh Hồ Gươm, có đầu sạc 2 loại. Biến môi trường: `CHARGE_POINTS` (số trụ chạy song song, mặc định 1; trụ thứ i có mã `CP00i`), `SCENARIO` (`normal`, `idle`, `fault`, `disconnect`, `reserved` hoặc `mixed`), `HEARTBEAT_COUNT` (số lần Heartbeat, cũng là thời gian trụ còn kết nối để nhận lệnh từ xa). Kịch bản: `normal` là một phiên sạc bình thường; `fault` là trụ báo Faulted giữa phiên; `disconnect` là mất kết nối giữa phiên rồi kết nối lại và báo dừng; `idle` chỉ chờ lệnh từ xa; `reserved` tự tạo tài khoản demo, giữ chỗ đầu sạc 1 rồi cho khách `TAG1` thử sạc (bị chặn) trước khi người giữ chỗ sạc; `mixed` chia đều ba kịch bản đầu cho các trụ. Chạy bằng `python main.py` trong `simulator/` (không dùng `python -I`). Xem trạng thái trụ: `GET /charge-points`.
 - Dữ liệu demo: trong `simulator/`, `python seed_demo.py` tạo 8 trụ, mỗi trụ 10 phiên sạc (kèm số đo điện) rải trong 7 ngày qua, đi qua cổng OCPP thật. Chạy lại sẽ tạo thêm phiên (không xóa dữ liệu cũ). Tùy chỉnh bằng `CHARGE_POINTS`, `SESSIONS_PER_POINT`, `DAYS`, `SEED`.
 - Lệnh từ xa (trụ phải đang kết nối): `POST /charge-points/{id}/remote-start` với `{"id_tag":"APP1","connector_id":1}`; `POST /charge-points/{id}/remote-stop` với `{"transaction_id":1}`. Trả 409 nếu trụ không kết nối, 504 nếu trụ không trả lời, 502 nếu trụ báo lỗi.
@@ -195,41 +196,43 @@ docker compose up --build
 
 Đã kiểm tra (21/12/2026): đặt chỗ, hủy, trùng giờ trả 409 kèm gợi ý, quá giới hạn trả 422; giữ chỗ không đến tự chuyển `expired` và nhả đầu sạc; người giữ chỗ sạc được (giữ chỗ chuyển `used`, không bị coi là no-show), khách `TAG1` bị `Blocked` và không tạo phiên sạc; đặt trùng lên đầu sạc đang sạc theo giữ chỗ trả 409. Sổ cái: mỗi khoản ghi hai dòng cân bằng, gửi lại cùng khóa chỉ ghi một lần, 8 yêu cầu đồng thời cùng khóa chỉ ghi một lần. Khi chạy thật phát hiện và sửa: so sánh kiểu thời gian trong truy vấn giữ chỗ cần ép kiểu tường minh (kiểm thử với kho giả không bắt được). 275 kiểm thử backend đạt (có PostgreSQL và Redis thật), độ phủ 99%, 13 kiểm thử simulator đạt, ruff không lỗi.
 
-**Giới hạn đã biết:** dừng sạc sớm thì phần còn lại của khung giờ giữ chỗ vẫn bị chặn; phiên sạc kéo dài sang khung giờ giữ chỗ kế tiếp chưa bị chặn; chưa có action `Authorize` của OCPP; giới hạn số giữ chỗ cùng lúc chưa an toàn khi nhiều yêu cầu đến đồng thời; tìm trạm chỉ xét trạng thái đầu sạc lúc này, chưa tính khung giờ giữ chỗ; tìm trạm đọc hết đầu sạc rảnh rồi lọc bằng Python (đủ cho demo). Bảo mật: khóa xác thực trụ băm SHA-256 không muối và gửi qua Basic Auth trên `ws://` không mã hóa; chưa giới hạn số lần đăng nhập sai. Chưa có đổi mật khẩu, quên mật khẩu, thu hồi token. Việc tạo bảng hiện dùng một file SQL chạy khi khởi động; chuyển sang công cụ migration (Alembic) khi có nhiều bảng. Kafka mới chạy, backend chưa dùng.
+Đã kiểm tra (22/12/2026, chạy thật với PostgreSQL và Redis): đơn thanh toán và link QR; webhook sai bí mật 401, sai số tiền 422, gửi lại không ghi sổ hai lần; quản trị viên xác nhận (người dùng thường bị 403); đơn sạc quá hạn tự hết hạn; hủy muộn tạo đơn phạt 10.000, chặn đặt chỗ mới (409) đến khi trả qua ngân hàng giả; no-show tạo đơn phạt 20.000 qua vòng quét nền. Trọn vòng phiên sạc thật đến đơn thanh toán bằng simulator chưa chạy, mới có kiểm thử tự động. Dữ liệu thử đã dọn.
+
+**Giới hạn đã biết:** dừng sạc sớm thì phần còn lại của khung giờ giữ chỗ vẫn bị chặn; phiên sạc kéo dài sang khung giờ giữ chỗ kế tiếp chưa bị chặn; chưa có action `Authorize` của OCPP; giới hạn số giữ chỗ cùng lúc chưa an toàn khi nhiều yêu cầu đến đồng thời; tìm trạm chỉ xét trạng thái đầu sạc lúc này, chưa tính khung giờ giữ chỗ; tìm trạm đọc hết đầu sạc rảnh rồi lọc bằng Python (đủ cho demo). Bảo mật: khóa xác thực trụ băm SHA-256 không muối và gửi qua Basic Auth trên `ws://` không mã hóa; chưa giới hạn số lần đăng nhập sai. Chưa có đổi mật khẩu, quên mật khẩu, thu hồi token. Việc tạo bảng hiện dùng một file SQL chạy khi khởi động; chuyển sang công cụ migration (Alembic) khi có nhiều bảng. Kafka mới chạy, backend chưa dùng. Thanh toán: tạo đơn phạt thất bại chỉ ghi nhật ký (có thể mất khoản phạt, vì Outbox chưa làm); cột `expires_at` của đơn phạt chưa dùng; phiên của khách không tính tiền; đơn sạc chưa trả không chặn đặt chỗ; một biểu giá cho mọi trạm; định dạng link ảnh QR mới kiểm qua nguồn bên thứ ba nên base URL và mẫu đều cấu hình được.
 
 ## 9. Dữ liệu và giả định
 
 - Dữ liệu demo (`simulator/seed_demo.py`) là dữ liệu giả để thử hệ thống: nhiều phiên hơn ở giờ cao điểm sáng và chiều tối, công suất 7, 11 hoặc 22 kW, thời lượng 20 đến 90 phút. Các con số này là giả định tạm, chưa phải giả định chính thức (xem [TODO] bên dưới).
 - Không có dữ liệu trạm sạc thật. Dữ liệu (phiên sạc, nhu cầu theo giờ, vị trí trạm) được **sinh giả lập** theo phân bố giờ cao điểm.
-- Chính sách giữ chỗ là giả định tạm của nhóm, chưa có yêu cầu chính thức, đổi được bằng biến môi trường: tối đa 4 giờ mỗi giữ chỗ, đặt trước tối đa 7 ngày, tối đa 3 giữ chỗ cùng lúc, ân hạn 15 phút (cũng là dung sai đến sớm), quét no-show mỗi 60 giây. Phí phạt dự kiến (chưa làm): hủy muộn 10.000 đồng (trong 30 phút trước giờ bắt đầu hoặc sau giờ bắt đầu), no-show 20.000 đồng, số tiền cố định, sẽ điều chỉnh sau.
+- Chính sách giữ chỗ là giả định tạm của nhóm, chưa có yêu cầu chính thức, đổi được bằng biến môi trường: tối đa 4 giờ mỗi giữ chỗ, đặt trước tối đa 7 ngày, tối đa 3 giữ chỗ cùng lúc, ân hạn 15 phút (cũng là dung sai đến sớm), quét no-show mỗi 60 giây. Phí phạt (đã làm, số tiền cố định, đổi bằng biến môi trường, sẽ điều chỉnh sau): hủy muộn 10.000 đồng (trong 30 phút trước giờ bắt đầu hoặc sau giờ bắt đầu), no-show 20.000 đồng; còn nợ phạt thì không đặt được giữ chỗ mới. Biểu giá cố định 3.500 đồng/kWh cho mọi trạm, làm tròn lên đồng.
 - Các giả định (phân phối nhu cầu, công suất trụ, bảng giá...) ghi tại `docs/assumptions.md` — **[TODO]** file chưa tồn tại; cần tạo để chốt các con số mà `seed_demo.py` đang dùng tạm.
 
 ## 10. Kiểm thử và đánh giá
 
-**Đã có:** 275 kiểm thử `pytest` backend (OCPP, thiết bị, tài khoản, JWT, phân quyền, tìm trạm, giữ chỗ và hết hạn, kiểm tra idTag, sổ cái, thông báo lỗi, cấu hình, khởi động) và 13 kiểm thử simulator; độ phủ backend 99% (CI đặt ngưỡng 90%). Kiểm thử tích hợp chạy với PostgreSQL và Redis thật (đặt trùng đồng thời, khóa Redis, sổ cái, hết hạn no-show); đã kiểm chứng đột biến (cố ý làm hỏng mã để xem kiểm thử có bắt được) cho các luật giữ chỗ, kiểm tra idTag và sổ cái.
+**Đã có:** 424 kiểm thử `pytest` backend (OCPP, thiết bị, tài khoản, xe, JWT, phân quyền, tìm trạm, giữ chỗ và hết hạn, kiểm tra idTag, sổ cái, đơn thanh toán, phí phạt, biểu giá, thông báo lỗi, cấu hình, khởi động) và 22 kiểm thử simulator; độ phủ backend 99% (CI đặt ngưỡng 90%). Kiểm thử tích hợp chạy với PostgreSQL và Redis thật (đặt trùng đồng thời, khóa Redis, sổ cái, hết hạn no-show); đã kiểm chứng đột biến (cố ý làm hỏng mã để xem kiểm thử có bắt được) cho các luật giữ chỗ, kiểm tra idTag và sổ cái.
 
 **[TODO]** Chưa có, theo nhánh 8:
-- **Đúng đắn:** còn thiếu kiểm thử trọn vòng cho thanh toán QR (đơn thanh toán, xác nhận, phí phạt); không đặt trùng và idempotency của sổ cái đã có.
+- **Đúng đắn:** thanh toán QR, phí phạt và biểu giá đã có kiểm thử tự động và chạy thử Docker; còn thiếu chạy trọn vòng bằng simulator từ phiên sạc đến đơn thanh toán; không đặt trùng và idempotency của sổ cái đã có.
 - **Tải:** k6 đặt chỗ đồng thời, đo số yêu cầu mỗi giây và độ trễ p95.
 - **Mô hình dự báo:** so với baseline trung bình theo giờ bằng MAPE/RMSE trên tập kiểm tra tách theo thời gian.
 - Chạy workflow CI mới (PostgreSQL và Redis thật, độ phủ) trên GitHub lần đầu.
 
 ## 11. Lộ trình
 
-Hạn nộp MVP: **29/12/2026**. Thứ tự đề xuất (trạng thái tính đến 21/12/2026):
+Hạn nộp MVP: **29/12/2026**. Thứ tự đề xuất (trạng thái tính đến 22/12/2026):
 
 | Bước | Việc | Nhánh mindmap | Trạng thái |
 |---|---|---|---|
 | 1 | Simulator + OCPP gateway, lưu telemetry | 1 (OCPP), 6 (TimescaleDB) | Xong 20/12/2026 (kiểm tra idTag làm ở bước 3) |
 | 2 | Tài khoản và xe, JWT middleware, phân quyền; quản lý trạm; tìm trạm và cổng trống (lọc theo đầu sạc) | 9 (tài khoản và xe), 6 (JWT, phân quyền), 2 (tìm trạm) | Xong 20/12/2026 |
 | 3 | Giữ chỗ chống trùng + khóa Redis; hủy và no-show (chính sách hủy) | 2 (đặt chỗ) | Xong 21/12/2026 (phí phạt làm ở bước 4) |
-| 4 | Thanh toán QR từng lần (bỏ ví nạp tiền): sổ cái kép + idempotency, đơn thanh toán và xác nhận giả lập qua webhook, phí phạt hủy/no-show (chặn đặt chỗ khi còn nợ phạt); Saga + Outbox chưa quyết | 4 (thanh toán), 2 (phí phạt) | Một phần: sổ cái kép và idempotency xong 21/12/2026; đơn thanh toán và phí phạt chưa làm |
-| 5 | Giá động (biểu giá, giá trần/sàn, minh bạch giá) | 3 (giá động) | Chưa làm |
+| 4 | Thanh toán QR từng lần (bỏ ví nạp tiền): sổ cái kép + idempotency, đơn thanh toán và xác nhận giả lập qua webhook, phí phạt hủy/no-show (chặn đặt chỗ khi còn nợ phạt); Saga + Outbox chưa quyết | 4 (thanh toán), 2 (phí phạt) | Gần xong 22/12/2026: sổ cái kép, đơn thanh toán QR, xác nhận giả lập và thủ công, phí phạt, tính tiền theo biểu giá cố định; còn VNPay sandbox (24/12) |
+| 5 | Giá động (biểu giá, giá trần/sàn, minh bạch giá) | 3 (giá động) | Mới có biểu giá cố định 22/12/2026; giá động chưa làm |
 | 6 | Dữ liệu giả lập + dự báo + chỉ số đánh giá | 8 (dữ liệu giả lập), 5 (AI) | Chưa làm |
 | 7 | Giao diện người dùng web/PWA, gồm chọn vị trí tìm trạm theo thứ tự: danh sách khu vực có sẵn, nút vị trí trình duyệt, bấm trên bản đồ (Leaflet/OpenStreetMap), nhập địa chỉ (geocoding), cắt từ dưới lên nếu thiếu giờ; nối bấm "Bắt đầu sạc" (`POST /reservations/{id}/start` gửi RemoteStart bằng `id_tag` của người dùng); kiểm thử tải và đúng đắn, Docker Compose, hoàn thiện báo cáo | 7 (giao diện), 8 (kiểm thử), 6 (Docker Compose) | Chưa làm |
 | 8 | Làm thêm nếu còn thời gian: thông báo, lập lịch và cân bằng tải, gợi ý trạm, đối soát/hóa đơn, quan sát hệ thống, giao diện vận hành | 2 (thông báo), 5 (lập lịch, gợi ý), 4 (đối soát, hóa đơn), 6 (quan sát), 7 (giao diện vận hành) | Chưa làm |
 
-**Việc đã nhận diện, làm ở các phần sau:** tìm trạm theo khung giờ (`starts_at`, `ends_at`) để "hết chỗ" tính theo giữ chỗ; tách quản lý xe khỏi dịch vụ tài khoản; trừ tiền sau phiên sạc (cần biểu giá bước 5); `docs/assumptions.md`. **Đề xuất rút gọn để kịp 29/12 (chờ xác nhận):** tạm hoãn giá động, dự báo AI, Saga và Outbox, dashboard vận hành; dùng biểu giá cố định.
+**Việc đã nhận diện, làm ở các phần sau:** tìm trạm theo khung giờ (`starts_at`, `ends_at`) để "hết chỗ" tính theo giữ chỗ; tích hợp VNPay (sandbox) để biết khách đã trả hay chưa, thay cho webhook ngân hàng giả: thêm `VnpayProvider`, kiểm tra chữ ký thông báo, ước 3–4 giờ, dự kiến 24/12/2026, cần đăng ký sandbox và địa chỉ công khai (ngrok) từ trước, nếu chưa có khóa thì giữ luồng giả lập; xác minh email bằng mã OTP khi đăng ký (bản gửi email giả, mã ghi ra nhật ký; dự kiến 23/12/2026, làm trước giao diện để form đăng ký dùng được; cắt nếu thiếu giờ); tách quản lý xe khỏi dịch vụ tài khoản (xong 22/12/2026); `docs/assumptions.md`. **Đề xuất rút gọn để kịp 29/12 (chờ xác nhận):** tạm hoãn giá động, dự báo AI, Saga và Outbox, dashboard vận hành; dùng biểu giá cố định.
 
 Số bước là thứ tự nên làm, khác với số nhánh của mindmap (xếp theo chủ đề). Kiểm thử đúng đắn (nhánh 8) nên viết dần cùng từng bước, không đợi đến bước 7.
 
